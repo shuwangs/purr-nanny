@@ -18,5 +18,5 @@ include = ["server*", "storage*", "web*"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-web = ["chat/*.css", "chat/*.js", "chat/*.html"]
+web = ["chat/dist/index.html", "chat/dist/assets/*"]
 "web.cards" = ["*.css", "*.js"]

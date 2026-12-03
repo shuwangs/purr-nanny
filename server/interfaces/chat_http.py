@@ -12,13 +12,13 @@ import anyio
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.applications import Starlette
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.responses import JSONResponse, HTMLResponse
+from starlette.responses import JSONResponse, HTMLResponse, FileResponse
 from starlette.routing import Route, Mount
 from starlette.staticfiles import StaticFiles
 
 from web.cards.resources import resource_html
 import web
-from server.interfaces.mcp.contracts import AddCat
+from server.interfaces.mcp.contracts import AddCat, PetAge, PetSpecies, SpecialCare
 from server.application.chat_agent import Agent
 from server.application.backend import DomainError
 from storage.conversations import Conversations
@@ -52,6 +52,9 @@ class NewPet(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     request_id: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=1, max_length=80)
+    species: PetSpecies | None = None
+    age: PetAge | None = None
+    special_care: SpecialCare | None = None
     meals_per_day: int | None = Field(default=None, strict=True, ge=1, le=12)
 
 
@@ -65,7 +68,7 @@ def build_chat_app(*, agent, mapping, chat_password, mcp_token, allowed_hosts=No
     if principal is None:
         raise ValueError("Configured chat MCP token must match the server token mapping")
     cookie_sessions = {}
-    root = Path(web.__file__).resolve().parent / 'chat'
+    frontend = Path(web.__file__).resolve().parent / 'chat' / 'dist'
 
     def error(code, message, status=400):
         return JSONResponse({'error':{'code':code,'message':message}},status_code=status)
@@ -94,8 +97,15 @@ def build_chat_app(*, agent, mapping, chat_password, mcp_token, allowed_hosts=No
         return response
 
     async def homepage(request):
-        path = root / 'chat.html'
-        return HTMLResponse(path.read_text() if path.exists() else '<h1>Purr Nanny chat API</h1><p>Chat UI integration is pending.</p>')
+        path = frontend / 'index.html'
+        if not path.is_file():
+            return HTMLResponse(
+                '<h1>Purr Nanny</h1><p>Build the frontend with '
+                '<code>npm --prefix web/chat ci</code> and '
+                '<code>npm --prefix web/chat run build</code>, then restart the chat service.</p>',
+                status_code=503,
+            )
+        return FileResponse(path, headers={'Cache-Control': 'no-cache'})
 
     async def card(request):
         try:
@@ -118,7 +128,7 @@ def build_chat_app(*, agent, mapping, chat_password, mcp_token, allowed_hosts=No
         try:
             result = await agent.gateway.call(bearer_context.get(),'list_cats',{})
             if result['is_error']:
-                return error('discovery_failed','Unable to load cats',503)
+                return error('discovery_failed','Unable to load pets',503)
             session = await anyio.to_thread.run_sync(agent.store.create,identity.get().household_id)
             mode = 'OpenAI · ' + agent.model.model_id if isinstance(agent.model,OpenAIModel) else 'DEMO · Fixed rules / No AI model · Saves real local records' if isinstance(agent.model,DemoModel) else 'Bedrock model' if isinstance(agent.model,BedrockModel) else 'Model not configured' if isinstance(agent.model,UnconfiguredModel) else 'Configured model adapter'
             return JSONResponse({'cats':result['structuredContent']['cats'],'conversation_id':session,'session_id':session,'mode_label':mode,'recorders':recorders})
@@ -129,10 +139,12 @@ def build_chat_app(*, agent, mapping, chat_password, mcp_token, allowed_hosts=No
         try:
             parsed = NewPet.model_validate(await request.json())
             key = 'pet-form:' + hashlib.sha256(parsed.request_id.encode()).hexdigest()
-            args = AddCat(name=parsed.name, meals_per_day=parsed.meals_per_day,
-                          idempotency_key=key).model_dump(mode='json', exclude_none=True)
+            args = AddCat(
+                **parsed.model_dump(exclude={'request_id'}, exclude_none=True),
+                idempotency_key=key,
+            ).model_dump(mode='json', exclude_none=True)
         except (ValueError, ValidationError):
-            return error('invalid_arguments', 'Enter a pet name (up to 80 characters) and optional meals per day (1–12).')
+            return error('invalid_arguments', 'Check the pet details. Age must be zero or greater, special care notes can be up to 500 characters, and meals per day must be 1–12.')
         try:
             result = await agent.gateway.call(bearer_context.get(), 'add_cat', args)
             content = result['structuredContent']
@@ -171,7 +183,8 @@ def build_chat_app(*, agent, mapping, chat_password, mcp_token, allowed_hosts=No
     async def alias_chat(request):
         return await respond(request,True)
 
-    app = Starlette(routes=[Route('/',homepage),Mount('/chat-assets',StaticFiles(directory=root)),
+    assets = [Mount('/chat-assets/assets', StaticFiles(directory=frontend / 'assets'))] if (frontend / 'assets').is_dir() else []
+    app = Starlette(routes=[Route('/',homepage),*assets,
         Route('/apps/{view}.html',card),Route('/api/chat/login',login,methods=['POST']),Route('/api/chat/logout',logout,methods=['POST']),
         Route('/api/pets',add_pet,methods=['POST']),Route('/api/chat/session',bootstrap),Route('/api/chat',alias_chat,methods=['POST']),
         Route('/api/chat/sessions',create_session,methods=['POST']),Route('/api/chat/sessions/{conversation}',get_session),

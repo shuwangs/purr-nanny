@@ -65,7 +65,7 @@ def build_app(*, backend, mapping, notifications=None, clock=None, allowed_hosts
                 result.setdefault("limitations", []).append("Prototype health rules have not been reviewed by a veterinarian; this is not a diagnosis.")
             flags = result.get("red_flags", [])
             flags.sort(key=lambda f: {"emergency": 0, "urgent": 1, "warning": 2}.get(f.get("level"), 2))
-            if notifications and name.startswith("log_"):
+            if notifications and name.startswith("log_") and result.get("analysis_status") != "unavailable":
                 try:
                     result["notification_status"] = await anyio.to_thread.run_sync(notifications.send, principal.household_id, result.get("event_id"), flags)
                 except Exception:

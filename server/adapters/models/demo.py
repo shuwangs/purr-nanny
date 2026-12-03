@@ -27,9 +27,9 @@ class DemoModel:
         cat = context.get('selected_cat')
         mentioned = [c for c in context['cats'] if c['name'].casefold() in text.casefold()]
         if mentioned and (len(mentioned) != 1 or mentioned[0]['cat_id'] != cat):
-            return ModelReply(text='Select the cat you mentioned in the sidebar before sending your message.')
+            return ModelReply(text='Select the pet you mentioned in the sidebar before sending your message.')
         if not cat:
-            return ModelReply(text='Choose a cat in the sidebar first.')
+            return ModelReply(text='Choose a pet in the sidebar first.')
         lower = text.lower()
         food_change = bool(re.search(r'换粮|换了.*(?:粮|食物)|(?:chang(?:e|ed|ing)|switch(?:ed|ing)?)\b[^.!?\n]*\b(?:food|foofd|diet)\b',lower))
         name, args = None, {'cat_id': cat}
@@ -47,7 +47,7 @@ class DemoModel:
             if continuing:
                 event_type = pending['event_type']
             if not event_type:
-                return ModelReply(text='Local demo examples: today’s records, a veterinary summary for the last 30 days, my cat vomited, eating less, weight 3.9 kg, Alex fed 40 g of wet food, or my cat changed food. Answer follow-up questions with explicit phrases such as no blood, normal energy, after a meal, or 6 hours. This mode uses fixed rules and has no AI model.')
+                return ModelReply(text='Local demo examples: today’s records, a veterinary summary for the last 30 days, my pet vomited, eating less, weight 3.9 kg, Alex fed 40 g of wet food, or my pet changed food. Answer follow-up questions with explicit phrases such as no blood, normal energy, after a meal, or 6 hours. This mode uses fixed rules and has no AI model.')
             from server.event_details import FIELDS
             details = {}
             for field in FIELDS[event_type]:

@@ -41,8 +41,9 @@ def test_retry_update_restart_and_isolation(backend):
     assert corrected["event"]["details"]["blood"] is None
     restarted = RulesBackend(SQLiteRepository(backend.repository.path))
     assert len(restarted.execute("get_today", {"cat_id": cat}, A, NOW)["events"]) == 1
-    with pytest.raises(DomainError, match="Cat not found"):
+    with pytest.raises(DomainError, match="Pet not found") as error:
         restarted.execute("get_today", {"cat_id": cat}, B, NOW)
+    assert error.value.code == "not_found"
     with pytest.raises(DomainError) as conflict:
         backend.execute("log_health_event", event(cat, details={"blood": True}), A, NOW)
     assert conflict.value.code == "idempotency_conflict"

@@ -524,7 +524,7 @@ def test_add_pet_form_through_authenticated_mcp(tmp_path):
                 assert (await client.post('/api/pets',json=payload)).status_code == 401
                 await client.post('/api/chat/login',json={'password':'chat-password'})
                 assert (await client.post('/api/pets',json=payload,headers={'Origin':'https://evil.example'})).status_code == 403
-                for invalid in [dict(name=' '),dict(meals_per_day=0),dict(meals_per_day=2.5),dict(household_id='other')]:
+                for invalid in [dict(name=' '),dict(meals_per_day=0),dict(meals_per_day=2.5),dict(species='rabbit'),dict(age=-1),dict(age='2'),dict(special_care='x' * 501),dict(household_id='other')]:
                     assert (await client.post('/api/pets',json={**payload,**invalid})).status_code == 400
                 first = await client.post('/api/pets',json=payload)
                 assert first.status_code == 200
@@ -535,4 +535,54 @@ def test_add_pet_form_through_authenticated_mcp(tmp_path):
                 assert len(repository.list_cats('home')) == 1
                 assert repository.list_cats('other') == []
                 assert model.calls == 0
+
+                # Profiles and retry results written before species was introduced stay usable.
+                with repository.connect() as db:
+                    db.execute("UPDATE b_cats SET body=json_remove(body, '$.species')")
+                    db.execute("UPDATE b_retries SET result=json_remove(result, '$.species')")
+                explicit_cat = await client.post('/api/pets', json={**payload, 'species': 'cat'})
+                assert explicit_cat.json() == first.json()
+                dog_payload = dict(
+                    name='Biscuit', species='dog', request_id='create-biscuit',
+                    age=0.5, special_care='  Use a slow feeder.  ',
+                )
+                dog = (await client.post('/api/pets', json=dog_payload)).json()['cat']
+                assert dog['species'] == 'dog'
+                assert dog['age'] == 0.5
+                assert dog['special_care'] == 'Use a slow feeder.'
+                assert (await client.post('/api/pets', json=dog_payload)).json()['cat'] == dog
+                assert (await client.post('/api/pets', json={**dog_payload, 'species': 'cat'})).status_code == 409
+                profiles = (await client.get('/api/chat/session')).json()['cats']
+                assert {pet['name']: pet['species'] for pet in profiles} == {'Biscuit': 'dog', 'Luna': 'cat'}
+                assert next(pet for pet in profiles if pet['cat_id'] == dog['cat_id']) == dog
+
+                from server.adapters.models.demo import DemoModel
+                agent.model = DemoModel()
+                logged = await client.post('/api/chat', json=dict(
+                    request_id='biscuit-vomiting', message='Biscuit vomited with blood',
+                    cat_id=dog['cat_id'], recorded_by='Shu',
+                ))
+                assert logged.status_code == 200
+                reply = logged.json()
+                result = reply['results'][-1]['structuredContent']
+                assert result['logged'] and result['event']['details']['blood'] is True
+                assert result['analysis_status'] == 'unavailable'
+                assert not result['red_flags']
+                assert 'your dog' in result['follow_up'][0]['question']
+                assert 'available for cats only' in reply['reply']
+
+                today = await client.post('/api/chat', json=dict(
+                    request_id='biscuit-today', message='What happened today?', cat_id=dog['cat_id'],
+                ))
+                today_result = today.json()['results'][-1]['structuredContent']
+                assert today_result['cat']['species'] == 'dog'
+                assert today_result['events'][0]['event_id'] == result['event_id']
+                summary = await client.post('/api/chat', json=dict(
+                    request_id='biscuit-summary', message='Show the vet summary', cat_id=dog['cat_id'],
+                ))
+                summary_result = summary.json()['results'][-1]['structuredContent']
+                assert summary_result['timeline'][0]['event_id'] == result['event_id']
+                assert summary_result['red_flags'] == []
+                assert summary_result['cat'] == dog
+                assert {item['pattern_id'] for item in summary_result['patterns']} == {'frequency', 'weight_trend'}
     anyio.run(exercise)

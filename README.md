@@ -1,17 +1,19 @@
 # Purr Nanny
 
-A local cat-care assistant: record care and health observations, answer follow-up questions, review today's activity, and prepare factual veterinary summaries.
+A local care assistant for cats and dogs: record care and health observations, answer follow-up questions, review today's activity, and prepare factual veterinary summaries.
 
-The browser shows an Echo-style display on the left and chat on the right. Today and veterinary cards appear on the display. This is a visual simulation; no live Alexa connection has been verified. Health rules are provisional and have not been reviewed by a veterinarian.
+The browser shows an Echo-style display on the left and chat on the right. Today and veterinary cards appear on the display. This is a visual simulation; no live Alexa connection has been verified. Automated health alerts apply to cats only. Dog records are available for review and include descriptive counts and weight trends. The cat health rules are provisional and have not been reviewed by a veterinarian.
 
 ## Run locally
 
-Requires Python 3.11+. Node.js is also required for frontend tests.
+Requires Python 3.11+ and Node.js 22.12+.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -e './packages/cat-health-signals' -e '.[test]'
 cp -n .env.example .env
+npm --prefix web/chat ci
+npm --prefix web/chat run build
 ```
 
 Edit `.env`: uncomment `CAT_NANNY_CHAT_MODE=demo` for a fixed-phrase demo without model charges. Keep only one active chat-mode setting. The MCP token must match in `CAT_NANNY_TOKEN_MAP` and `CAT_NANNY_CHAT_MCP_TOKEN`. Use your own token and chat password; keep `.env` private.
@@ -28,7 +30,11 @@ Terminal 2 — web chat:
 .venv/bin/uvicorn server.interfaces.chat_http:create_app --factory --env-file .env --host 127.0.0.1 --port 8001
 ```
 
-Open http://127.0.0.1:8001 and sign in with `CAT_NANNY_CHAT_PASSWORD`. The example password is `cat-nanny-local-chat-2026`. Select a cat and recorder before writing observations. If no cats exist, ask to add one. Demo mode understands a limited vocabulary; try `今天有哪些记录？`, `最近30天兽医摘要`, or `猫刚吐了`. It writes actual local records, so use a test cat for practice.
+Open http://127.0.0.1:8001 and sign in with `CAT_NANNY_CHAT_PASSWORD`. The example password is `cat-nanny-local-chat-2026`. Select a pet and recorder before writing observations. Use Add pet to create a cat or dog profile. Existing profiles default to cat. Demo mode understands a limited vocabulary; try `今天有哪些记录？`, `最近30天兽医摘要`, or `猫刚吐了`. It writes actual local records, so use a test pet for practice.
+
+For frontend development, leave both Python services running, then run
+`npm --prefix web/chat run dev` and open http://127.0.0.1:5173. Vite
+reloads frontend changes and proxies API and card requests to the chat service.
 
 For natural-language AI, use one of the existing adapters:
 
@@ -42,7 +48,8 @@ Restart the chat service after configuration changes. Exported shell variables o
 ```text
 purr-nanny/
 ├── web/
-│   ├── chat/                 # Chat page and Echo device layout
+│   ├── chat/                 # React + TypeScript app and Vite config
+│   │   └── src/              # Entry point, components, hooks, utilities, styles
 │   └── cards/                # Today/vet cards and MCP UI resources
 ├── server/
 │   ├── interfaces/
@@ -50,14 +57,14 @@ purr-nanny/
 │   │   └── mcp/              # Care tool service (:8000) and tool contracts
 │   ├── application/
 │   │   ├── chat_agent.py     # Conversation and tool orchestration
-│   │   └── care_service.py   # Cat profiles, care records, and summaries
+│   │   └── care_service.py   # Pet profiles, care records, and summaries
 │   ├── adapters/             # MCP client, model providers, and notifications
 │   ├── identity.py           # Shared authentication and household identity
 │   └── event_details.py      # Shared observation validation and schemas
 ├── storage/                  # SQLite care records and conversations
 ├── packages/
 │   └── cat-health-signals/   # Deterministic health and feeding rules
-├── tests/                    # Domain, API, agent, and frontend checks
+├── tests/                    # Domain, API, agent, and embedded card tests
 ├── docs/                     # Architecture and behavior contracts
 └── infra/                    # Container and optional SNS policy
 ```
@@ -70,6 +77,7 @@ SQLite stores care data and conversations locally. A new conversation clears the
 
 ```sh
 .venv/bin/python -m pytest -q
+npm --prefix web/chat test
 ```
 
 See [architecture](docs/architecture.md), [tool contracts](docs/contracts.md), [chat API](docs/chat-api.md), [agent](docs/conversation-agent.md), [UI](docs/chat-ui.md), [rules](docs/rules.md), and [deployment](docs/deployment.md).
