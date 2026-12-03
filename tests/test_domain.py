@@ -72,9 +72,9 @@ if __name__ == '__main__':
 
 class BackendTests(unittest.TestCase):
     def test_dst_today_and_malformed_details(self):
-        from storage.backend import RulesBackend
+        from server.application.care_service import RulesBackend
         from server.identity import Identity
-        from server.backend import DomainError
+        from server.application.backend import DomainError
         with tempfile.TemporaryDirectory() as folder:
             backend = RulesBackend(SQLiteRepository(folder+'/data.db'))
             principal = Identity('home', 'America/Chicago')
@@ -93,7 +93,7 @@ class BackendTests(unittest.TestCase):
             self.assertFalse(today['includes_sample_data'])
 
     def test_seed_warning_outside_today_is_labeled(self):
-        from storage.backend import RulesBackend
+        from server.application.care_service import RulesBackend
         from server.identity import Identity
         with tempfile.TemporaryDirectory() as folder:
             backend = RulesBackend(SQLiteRepository(folder+'/data.db'))

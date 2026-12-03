@@ -5,7 +5,7 @@ flowchart LR
     Browser[Chat and Echo preview] --> Chat[Chat service :8001]
     Chat --> Model[Demo / OpenAI / Bedrock]
     Chat --> MCP[Authenticated MCP service :8000]
-    MCP --> Rules[Rules backend]
+    MCP --> Rules[Care service]
     Rules --> SQLite[(SQLite care records)]
     Rules --> Signals[Deterministic health and feeding rules]
     Chat --> Sessions[(SQLite conversations)]
@@ -13,6 +13,12 @@ flowchart LR
 ```
 
 The server resolves household identity from configured credentials. The agent executes tools through MCP; views format structured results. The browser receives no model key or MCP token.
+
+A browser message enters `server/interfaces/chat_http.py`. The agent in
+`server/application/chat_agent.py` uses `server/adapters/mcp_client.py` to
+call `server/interfaces/mcp/app.py` over HTTP. The MCP service dispatches
+the care operation to `server/application/care_service.py`, which uses
+`storage/` for persistence and `packages/cat-health-signals/` for rules.
 
 The chat UI loads read-only Today and veterinary cards into the left-hand Echo-style screen. The frame bridge validates the source window and initialization handshake. A new conversation or cat selection clears the displayed card.
 

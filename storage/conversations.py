@@ -4,7 +4,7 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
-from server.backend import DomainError
+from server.application.backend import DomainError
 
 
 class Conversations:

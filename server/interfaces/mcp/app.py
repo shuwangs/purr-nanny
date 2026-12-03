@@ -15,10 +15,10 @@ from pydantic import ValidationError
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from server.backend import DomainError
-from server.mcp.contracts import MODELS, DESCRIPTIONS, envelope
+from server.application.backend import DomainError
+from server.interfaces.mcp.contracts import MODELS, DESCRIPTIONS, envelope
 from server.identity import AuthMiddleware, BearerMapping, identity
-from server.notifications import Notifications
+from server.adapters.notifications import Notifications
 from web.cards.resources import RESOURCES, MIME_TYPE, resource_html
 
 log = logging.getLogger("cat_nanny.platform")
@@ -114,7 +114,7 @@ def create_app():
         from botocore.config import Config
         # Disable automatic retries: SNS standard topics do not provide SMS exactly-once delivery.
         sns = boto3.client("sns", config=Config(retries={"total_max_attempts": 1}, connect_timeout=2, read_timeout=3))
-    from storage.backend import RulesBackend
+    from server.application.care_service import RulesBackend
     from storage.repository import SQLiteRepository
     return build_app(backend=RulesBackend(SQLiteRepository(path)), mapping=mapping,
                      notifications=Notifications(path, sns=sns, topics=topics),

@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from server.models import ModelReply
+from server.adapters.models import ModelReply
 
 
 class DemoModel:
@@ -40,7 +40,7 @@ class DemoModel:
         elif not food_change and re.search(r'今天|today|喂过|吃过|喂药.*吗', lower) and not re.search(r'吐|vomit|threw up|吃得少|不吃|体重|weight|公斤|kg|喂了|喂食|\bfed\b|feeding', lower):
             name = 'get_today'
         else:
-            from server.agent import BOOLEAN_PHRASES, ENUM_PHRASES, supported_detail
+            from server.application.chat_agent import BOOLEAN_PHRASES, ENUM_PHRASES, supported_detail
             pending = context.get('pending_follow_up')
             event_type = 'food_change' if food_change else 'vomiting' if re.search(r'吐|vomit|threw up', lower) else 'appetite' if re.search(r'食欲|吃得少|不吃|eating', lower) else 'weight' if re.search(r'体重|weight|kg|公斤', lower) else 'feeding' if re.search(r'喂了|喂食|\bfed\b|feeding',lower) else None
             continuing = bool(pending and event_type is None)
@@ -77,7 +77,7 @@ class DemoModel:
                 if len(foods)==1:
                     details['food'] = foods[0]
             name = 'log_care_event' if event_type in ('feeding','food_change') else 'log_health_event'
-            from server.agent import supported_performer
+            from server.application.chat_agent import supported_performer
             performers = [person for person in context.get('recorders',[]) if supported_performer(person,text,text,context.get('recorded_by'))]
             if len(performers)==1:
                 args.update(performed_by=performers[0],performed_by_evidence=text)

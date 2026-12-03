@@ -46,7 +46,7 @@ class UpdateCat(Input):
 
 
 def profile_changes(args, existing=None):
-    from server.backend import DomainError
+    from server.application.backend import DomainError
     values = {key: value for key, value in (existing or {}).items() if key != "cat_id"}
     values.update({key: args[key] for key in ("name", "meals_per_day", "meal_schedule") if key in args and args[key] is not None})
     try:

@@ -19,13 +19,13 @@ Edit `.env`: uncomment `CAT_NANNY_CHAT_MODE=demo` for a fixed-phrase demo withou
 Terminal 1 — care service:
 
 ```sh
-.venv/bin/uvicorn server.mcp.app:create_app --factory --env-file .env --host 127.0.0.1 --port 8000
+.venv/bin/uvicorn server.interfaces.mcp.app:create_app --factory --env-file .env --host 127.0.0.1 --port 8000
 ```
 
 Terminal 2 — web chat:
 
 ```sh
-.venv/bin/uvicorn server.chat_app:create_app --factory --env-file .env --host 127.0.0.1 --port 8001
+.venv/bin/uvicorn server.interfaces.chat_http:create_app --factory --env-file .env --host 127.0.0.1 --port 8001
 ```
 
 Open http://127.0.0.1:8001 and sign in with `CAT_NANNY_CHAT_PASSWORD`. The example password is `cat-nanny-local-chat-2026`. Select a cat and recorder before writing observations. If no cats exist, ask to add one. Demo mode understands a limited vocabulary; try `今天有哪些记录？`, `最近30天兽医摘要`, or `猫刚吐了`. It writes actual local records, so use a test cat for practice.
@@ -45,11 +45,15 @@ purr-nanny/
 │   ├── chat/                 # Chat page and Echo device layout
 │   └── cards/                # Today/vet cards and MCP UI resources
 ├── server/
-│   ├── mcp/                  # MCP service, client, and tool contracts
-│   ├── chat_app.py           # Chat HTTP service entry point
-│   ├── agent.py              # Tool orchestration and context handling
-│   ├── models/               # Common interface, Bedrock, OpenAI, demo
-│   └── ...                   # Contracts, identity, MCP client, notifications
+│   ├── interfaces/
+│   │   ├── chat_http.py      # Browser-facing HTTP service (:8001)
+│   │   └── mcp/              # Care tool service (:8000) and tool contracts
+│   ├── application/
+│   │   ├── chat_agent.py     # Conversation and tool orchestration
+│   │   └── care_service.py   # Cat profiles, care records, and summaries
+│   ├── adapters/             # MCP client, model providers, and notifications
+│   ├── identity.py           # Shared authentication and household identity
+│   └── event_details.py      # Shared observation validation and schemas
 ├── storage/                  # SQLite care records and conversations
 ├── packages/
 │   └── cat-health-signals/   # Deterministic health and feeding rules

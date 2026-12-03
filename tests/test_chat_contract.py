@@ -2,10 +2,10 @@
 from datetime import datetime, timezone
 from tempfile import TemporaryDirectory
 import pytest
-from server.backend import DomainError
+from server.application.backend import DomainError
 from server.identity import Identity
 from storage import SQLiteRepository
-from storage.backend import RulesBackend
+from server.application.care_service import RulesBackend
 
 NOW = datetime(2026, 10, 12, 20, tzinfo=timezone.utc)
 

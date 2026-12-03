@@ -1,6 +1,6 @@
 # Data and health rules
 
-`storage.backend.RulesBackend` uses `SQLiteRepository` for household-scoped cat profiles and events. Follow-up updates preserve event identity; retries reuse saved mutation results. Occurrence and recording timestamps are separate, unknown details stay unknown, and future occurrence times are rejected.
+`server.application.care_service.RulesBackend` uses `SQLiteRepository` for household-scoped cat profiles and events. Follow-up updates preserve event identity; retries reuse saved mutation results. Occurrence and recording timestamps are separate, unknown details stay unknown, and future occurrence times are rejected.
 
 ## Details and rules
 

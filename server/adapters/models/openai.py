@@ -1,7 +1,7 @@
 """Responses API adapter; MCP tools still run through the local gateway."""
 import json
 import httpx
-from server.models import ModelReply, ModelUnavailable
+from server.adapters.models import ModelReply, ModelUnavailable
 
 
 def response_input(messages):

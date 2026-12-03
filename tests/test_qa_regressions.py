@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 
 import pytest
 from pydantic import ValidationError
-from server.mcp.contracts import MODELS
+from server.interfaces.mcp.contracts import MODELS
 from server.identity import Identity
-from server.notifications import Notifications
-from storage.backend import RulesBackend
+from server.adapters.notifications import Notifications
+from server.application.care_service import RulesBackend
 from storage.repository import SQLiteRepository, StorageError
 
 NOW = datetime(2026, 10, 12, 18, tzinfo=timezone.utc)
@@ -130,7 +130,7 @@ def test_all_stories_through_sdk_http_client(tmp_path):
     import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
-    from server.mcp.app import build_app
+    from server.interfaces.mcp.app import build_app
     from server.identity import BearerMapping
     sns = SNS()
     token, other_token = 'a'*40, 'b'*40

@@ -10,4 +10,4 @@ ENV CAT_NANNY_DB=/data/cat_nanny.sqlite3
 USER catnanny
 VOLUME ["/data"]
 EXPOSE 8000
-CMD ["uvicorn", "server.mcp.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "server.interfaces.mcp.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

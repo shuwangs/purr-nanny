@@ -18,15 +18,15 @@ from starlette.staticfiles import StaticFiles
 
 from web.cards.resources import resource_html
 import web
-from server.mcp.contracts import AddCat
-from server.agent import Agent
-from server.backend import DomainError
+from server.interfaces.mcp.contracts import AddCat
+from server.application.chat_agent import Agent
+from server.application.backend import DomainError
 from storage.conversations import Conversations
 from server.identity import BearerMapping, identity
-from server.mcp.client import MCPGateway
-from server.models import BedrockModel, UnconfiguredModel
-from server.models.demo import DemoModel
-from server.models.openai import OpenAIModel
+from server.adapters.mcp_client import MCPGateway
+from server.adapters.models import BedrockModel, UnconfiguredModel
+from server.adapters.models.demo import DemoModel
+from server.adapters.models.openai import OpenAIModel
 
 bearer_context = ContextVar('chat_mcp_bearer')
 

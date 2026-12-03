@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import pytest
 from cat_health_signals import red_flags, vet_summary
-from server.notifications import Notifications
+from server.adapters.notifications import Notifications
 
 NOW = datetime(2026, 10, 12, 18, tzinfo=timezone.utc)
 
