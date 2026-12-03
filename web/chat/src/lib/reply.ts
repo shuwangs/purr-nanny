@@ -1,4 +1,6 @@
-import { cardViews, type Card, type ChatReply, type Message } from '../types';
+import { cardViews } from '../config/cards';
+import type { Card } from '../types/care';
+import type { ChatReply, Message } from '../types/chat';
 
 export function isChatReply(value: unknown): value is ChatReply {
   return (

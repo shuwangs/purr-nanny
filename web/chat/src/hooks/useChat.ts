@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, jsonRequest } from '../lib/api';
 import { isChatReply, presentReply } from '../lib/reply';
-import type {
-  Card,
-  PetProfile,
-  ChatReply,
-  ChatRequest,
-  Message,
-  PetRequest,
-  Session,
-} from '../types';
+import type { Card } from '../types/care';
+import type { ChatReply, ChatRequest, Message } from '../types/chat';
+import type { PetProfile, PetRequest } from '../types/pet';
+import type { Session } from '../types/session';
 
 export function useChat() {
   const [household, setHousehold] = useState<{

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { Message } from '../types';
+import type { Message } from '../types/chat';
 
 export const todayPrompt = 'What happened today?';
 export const vetPrompt = 'Show the veterinary summary for the last 7 days';

@@ -1,4 +1,6 @@
-import { petSpeciesLabels, type Card, type PetProfile } from '../types';
+import { petSpeciesLabels } from '../config/pets';
+import type { Card } from '../types/care';
+import type { PetProfile } from '../types/pet';
 import { CareCard } from './CareCard';
 
 interface Props {

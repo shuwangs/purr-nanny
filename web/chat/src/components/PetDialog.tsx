@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { petSpeciesLabels, type PetRequest } from '../types';
+import { petSpeciesLabels } from '../config/pets';
+import type { PetRequest } from '../types/pet';
 
 interface Props {
   open: boolean;

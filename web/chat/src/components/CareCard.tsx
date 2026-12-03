@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { cardViews, type Card } from '../types';
+import { cardViews } from '../config/cards';
+import type { Card } from '../types/care';
 
 export function CareCard({ card }: { card: Card }) {
   const frame = useRef<HTMLIFrameElement>(null);

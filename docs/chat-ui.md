@@ -18,7 +18,12 @@ web/chat/
 │   ├── hooks/useChat.ts        # Chat state, sending, and retries
 │   ├── lib/                   # API requests and reply formatting
 │   ├── styles/chat.css
-│   └── types.ts                # Shared API and UI types
+│   ├── config/                # Species labels and card routes
+│   └── types/
+│       ├── pet.ts             # Pet profiles and creation requests
+│       ├── session.ts         # Chat session and household bootstrap
+│       ├── chat.ts            # Messages and chat API requests and replies
+│       └── care.ts            # Care tool results, follow-ups, and cards
 └── tests/
 ```
 
