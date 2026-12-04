@@ -5,7 +5,7 @@ import httpx
 import pytest
 from server.application.chat_agent import Agent
 from server.interfaces.mcp.app import build_app
-from server.interfaces.chat_http import build_chat_app
+from server.interfaces.chat.app import build_chat_app
 from storage.conversations import Conversations
 from server.identity import BearerMapping, Identity
 from server.adapters.mcp_client import MCPGateway

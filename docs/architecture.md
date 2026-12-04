@@ -14,7 +14,7 @@ flowchart LR
 
 The server resolves household identity from configured credentials. The agent executes tools through MCP; views format structured results. The browser receives no model key or MCP token.
 
-A browser message enters `server/interfaces/chat_http.py`. The agent in
+A browser message enters `server/interfaces/chat/routes.py`. The agent in
 `server/application/chat_agent.py` uses `server/adapters/mcp_client.py` to
 call `server/interfaces/mcp/app.py` over HTTP. The MCP service dispatches
 the care operation to `server/application/care_service.py`, which uses

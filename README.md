@@ -27,7 +27,7 @@ Terminal 1 — care service:
 Terminal 2 — web chat:
 
 ```sh
-.venv/bin/uvicorn server.interfaces.chat_http:create_app --factory --env-file .env --host 127.0.0.1 --port 8001
+.venv/bin/uvicorn server.interfaces.chat.app:create_app --factory --env-file .env --host 127.0.0.1 --port 8001
 ```
 
 Open http://127.0.0.1:8001 and sign in with `CAT_NANNY_CHAT_PASSWORD`. The example password is `cat-nanny-local-chat-2026`. Select a pet and recorder before writing observations. Use Add pet to create a cat or dog profile. Existing profiles default to cat. Demo mode understands a limited vocabulary; try `今天有哪些记录？`, `最近30天兽医摘要`, or `猫刚吐了`. It writes actual local records, so use a test pet for practice.
@@ -53,7 +53,7 @@ purr-nanny/
 │   └── cards/                # Today/vet cards and MCP UI resources
 ├── server/
 │   ├── interfaces/
-│   │   ├── chat_http.py      # Browser-facing HTTP service (:8001)
+│   │   ├── chat/             # Browser-facing HTTP service (:8001)
 │   │   └── mcp/              # Care tool service (:8000) and tool contracts
 │   ├── application/
 │   │   ├── chat_agent.py     # Conversation and tool orchestration
