@@ -40,7 +40,7 @@ class DemoModel:
         elif not food_change and re.search(r'今天|today|喂过|吃过|喂药.*吗', lower) and not re.search(r'吐|vomit|threw up|吃得少|不吃|体重|weight|公斤|kg|喂了|喂食|\bfed\b|feeding', lower):
             name = 'get_today'
         else:
-            from server.application.chat_agent import BOOLEAN_PHRASES, ENUM_PHRASES, supported_detail
+            from server.agents.care_agent import BOOLEAN_PHRASES, ENUM_PHRASES, supported_detail
             pending = context.get('pending_follow_up')
             event_type = 'food_change' if food_change else 'vomiting' if re.search(r'吐|vomit|threw up', lower) else 'appetite' if re.search(r'食欲|吃得少|不吃|eating', lower) else 'weight' if re.search(r'体重|weight|kg|公斤', lower) else 'feeding' if re.search(r'喂了|喂食|\bfed\b|feeding',lower) else None
             continuing = bool(pending and event_type is None)
@@ -48,7 +48,7 @@ class DemoModel:
                 event_type = pending['event_type']
             if not event_type:
                 return ModelReply(text='Local demo examples: today’s records, a veterinary summary for the last 30 days, my pet vomited, eating less, weight 3.9 kg, Alex fed 40 g of wet food, or my pet changed food. Answer follow-up questions with explicit phrases such as no blood, normal energy, after a meal, or 6 hours. This mode uses fixed rules and has no AI model.')
-            from server.event_details import FIELDS
+            from server.schemas.event_details import FIELDS
             details = {}
             for field in FIELDS[event_type]:
                 candidates = [False, True] if field in BOOLEAN_PHRASES else list(ENUM_PHRASES[field]) if field in ENUM_PHRASES else []
@@ -77,7 +77,7 @@ class DemoModel:
                 if len(foods)==1:
                     details['food'] = foods[0]
             name = 'log_care_event' if event_type in ('feeding','food_change') else 'log_health_event'
-            from server.application.chat_agent import supported_performer
+            from server.agents.care_agent import supported_performer
             performers = [person for person in context.get('recorders',[]) if supported_performer(person,text,text,context.get('recorded_by'))]
             if len(performers)==1:
                 args.update(performed_by=performers[0],performed_by_evidence=text)

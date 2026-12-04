@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 
 import pytest
 from pydantic import ValidationError
-from server.interfaces.mcp.contracts import MODELS
+from server.schemas.care_tools import MODELS
 from server.identity import Identity
 from server.adapters.notifications import Notifications
-from server.application.care_service import RulesBackend
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository, StorageError
 
 NOW = datetime(2026, 10, 12, 18, tzinfo=timezone.utc)

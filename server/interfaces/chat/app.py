@@ -14,7 +14,7 @@ from server.adapters.mcp_client import MCPGateway
 from server.adapters.models import BedrockModel, UnconfiguredModel
 from server.adapters.models.demo import DemoModel
 from server.adapters.models.openai import OpenAIModel
-from server.application.chat_agent import Agent
+from server.agents.care_agent import Agent
 from server.identity import BearerMapping
 from storage.conversations import Conversations
 

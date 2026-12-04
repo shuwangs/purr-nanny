@@ -54,13 +54,13 @@ purr-nanny/
 ├── server/
 │   ├── interfaces/
 │   │   ├── chat/             # Browser-facing HTTP service (:8001)
-│   │   └── mcp/              # Care tool service (:8000) and tool contracts
-│   ├── application/
-│   │   ├── chat_agent.py     # Conversation and tool orchestration
-│   │   └── care_service.py   # Pet profiles, care records, and summaries
+│   │   └── mcp/              # Care tool service entry point (:8000)
+│   ├── agents/               # Conversation, tool selection, and prompts
+│   ├── tools/                # MCP tool registration and request handling
+│   ├── schemas/              # Chat, care tool, and event schemas
+│   ├── services/             # Pet profiles, care records, and summaries
 │   ├── adapters/             # MCP client, model providers, and notifications
-│   ├── identity.py           # Shared authentication and household identity
-│   └── event_details.py      # Shared observation validation and schemas
+│   └── identity.py           # Shared authentication and household identity
 ├── storage/                  # SQLite care records and conversations
 ├── packages/
 │   └── cat-health-signals/   # Deterministic health and feeding rules

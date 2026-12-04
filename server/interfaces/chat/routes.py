@@ -8,14 +8,14 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from server.adapters.models import BedrockModel, UnconfiguredModel
 from server.adapters.models.demo import DemoModel
 from server.adapters.models.openai import OpenAIModel
-from server.application.backend import DomainError
+from server.services.contracts import DomainError
 from server.identity import identity
-from server.interfaces.mcp.contracts import AddCat
+from server.schemas.chat import ChatMessage, Message, NewPet
+from server.schemas.care_tools import AddCat
 from web.cards.resources import resource_html
 
 from .auth import bearer_context
 from .responses import error
-from .schemas import ChatMessage, Message, NewPet
 
 
 def model_label(model):

@@ -3,14 +3,14 @@ from datetime import datetime, timezone
 import anyio
 import httpx
 import pytest
-from server.application.chat_agent import Agent
+from server.agents.care_agent import Agent
 from server.interfaces.mcp.app import build_app
 from server.interfaces.chat.app import build_chat_app
 from storage.conversations import Conversations
 from server.identity import BearerMapping, Identity
 from server.adapters.mcp_client import MCPGateway
 from server.adapters.models import BedrockModel, ModelReply, ModelUnavailable
-from server.application.care_service import RulesBackend
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 
 TOKEN = 'a'*40
@@ -80,7 +80,7 @@ def test_journal_recovers_ambiguous_write_without_duplicate(tmp_path, failure):
     class Gateway:
         fail = True
         async def tools(self,bearer):
-            from server.interfaces.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             data = backend.execute(name,args,PRINCIPAL,NOW)
@@ -163,7 +163,7 @@ def test_provider_failure_preserves_warning_and_resumes_without_rewriting(tmp_pa
     class Gateway:
         writes=0
         async def tools(self,bearer):
-            from server.interfaces.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             if name.startswith('log_'): self.writes+=1
@@ -185,7 +185,7 @@ def test_provider_failure_preserves_warning_and_resumes_without_rewriting(tmp_pa
 
 
 def test_conversation_concurrency_and_auto_session_retry(tmp_path):
-    from server.application.backend import DomainError
+    from server.services.contracts import DomainError
     store=Conversations(tmp_path/'chat')
     session=store.session_for_message('home','message-1')
     assert store.session_for_message('home','message-1')==session
@@ -207,7 +207,7 @@ def test_model_cannot_supply_server_owned_identity_or_event_reference(tmp_path):
     cat=backend.execute('add_cat',dict(name='Mochi',idempotency_key='create-cat'),PRINCIPAL,NOW)['cat']['cat_id']
     class Gateway:
         async def tools(self,bearer):
-            from server.interfaces.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             assert name=='list_cats'
@@ -226,7 +226,7 @@ def test_unstated_health_details_and_time_remain_unknown(tmp_path):
     cat = backend.execute('add_cat',dict(name='Mochi',idempotency_key='create-cat'),PRINCIPAL,NOW)['cat']['cat_id']
     class Gateway:
         async def tools(self,bearer):
-            from server.interfaces.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             assert bearer == TOKEN
@@ -260,7 +260,7 @@ def test_unstated_health_details_and_time_remain_unknown(tmp_path):
     ('blood',True,'blood','blood earlier, no blood now',False),
 ])
 def test_boolean_evidence_must_support_value(field,value,quote,message,expected):
-    from server.application.chat_agent import supported_boolean
+    from server.agents.care_agent import supported_boolean
     assert supported_boolean(field,value,quote,message) is expected
 
 
@@ -279,7 +279,7 @@ def test_boolean_evidence_must_support_value(field,value,quote,message,expected)
     ('food','wet food','fed wet food',True),
 ])
 def test_details_require_matching_values(field,value,quote,expected):
-    from server.application.chat_agent import supported_detail
+    from server.agents.care_agent import supported_detail
     assert supported_detail(field,value,quote,quote) is expected
 
 
@@ -288,7 +288,7 @@ def qa_agent(tmp_path):
     cats = [backend.execute('add_cat',dict(name=name,idempotency_key=name),PRINCIPAL,NOW)['cat']['cat_id'] for name in ('Mochi','Miso')]
     class Gateway:
         async def tools(self,bearer):
-            from server.interfaces.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             return dict(name=name,is_error=False,structuredContent=backend.execute(name,args,PRINCIPAL,NOW))
@@ -399,7 +399,7 @@ def test_qa_unresolvable_or_future_time_requires_clarification(tmp_path,quote):
     ('less','吃得少','不是吃得少，没有进食',False),
 ])
 def test_qa_enum_negation_and_conflicts(value,quote,message,expected):
-    from server.application.chat_agent import supported_detail
+    from server.agents.care_agent import supported_detail
     assert supported_detail('eating',value,quote,message) is expected
 
 
@@ -502,7 +502,7 @@ def test_demo_short_yes_no_answers_only_active_question(tmp_path):
 
 
 def test_short_answer_does_not_guess_enum_or_unprompted_fact():
-    from server.application.chat_agent import pending_boolean_answer
+    from server.agents.care_agent import pending_boolean_answer
     assert pending_boolean_answer(None,'no') is None
     assert pending_boolean_answer({'questions':[{'field':'eating'}]},'no') is None
     assert pending_boolean_answer({'questions':[{'field':'blood'}]},'no, maybe') is None

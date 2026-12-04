@@ -1,7 +1,7 @@
 """Input schemas for the chat HTTP API."""
 from pydantic import BaseModel, ConfigDict, Field
 
-from server.interfaces.mcp.contracts import PetAge, PetSpecies, SpecialCare
+from server.schemas.care_tools import PetAge, PetSpecies, SpecialCare
 
 
 class Message(BaseModel):

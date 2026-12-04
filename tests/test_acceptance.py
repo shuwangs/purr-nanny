@@ -2,9 +2,9 @@
 from datetime import datetime, timezone
 import pytest
 from storage import SQLiteRepository
-from server.application.care_service import RulesBackend
-from server.application.backend import DomainError
-from server.interfaces.mcp.contracts import MODELS
+from server.services.care import RulesBackend
+from server.services.contracts import DomainError
+from server.schemas.care_tools import MODELS
 from server.identity import Identity
 from server.adapters.notifications import Notifications
 

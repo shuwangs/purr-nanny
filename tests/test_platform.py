@@ -6,10 +6,10 @@ import pytest
 from starlette.testclient import TestClient
 
 from server.interfaces.mcp.app import build_app
-from server.application.backend import DomainError
-from server.application.care_service import RulesBackend
+from server.services.contracts import DomainError
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
-from server.interfaces.mcp.contracts import HealthEvent
+from server.schemas.care_tools import HealthEvent
 from server.identity import BearerMapping, Identity
 from server.adapters.notifications import Notifications
 

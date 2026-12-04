@@ -15,9 +15,10 @@ flowchart LR
 The server resolves household identity from configured credentials. The agent executes tools through MCP; views format structured results. The browser receives no model key or MCP token.
 
 A browser message enters `server/interfaces/chat/routes.py`. The agent in
-`server/application/chat_agent.py` uses `server/adapters/mcp_client.py` to
-call `server/interfaces/mcp/app.py` over HTTP. The MCP service dispatches
-the care operation to `server/application/care_service.py`, which uses
+`server/agents/care_agent.py` uses `server/adapters/mcp_client.py` to
+call `server/interfaces/mcp/app.py` over HTTP. The MCP tool handlers in
+`server/tools/care.py` validate the call and dispatch the operation
+to `server/services/care.py`, which uses
 `storage/` for persistence and `packages/cat-health-signals/` for rules.
 
 The chat UI loads read-only Today and veterinary cards into the left-hand Echo-style screen. The frame bridge validates the source window and initialization handshake. A new conversation or cat selection clears the displayed card.

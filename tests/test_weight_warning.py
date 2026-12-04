@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from cat_health_signals import red_flags, patterns
 from server.identity import Identity
-from server.application.care_service import RulesBackend
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 from server.adapters.notifications import Notifications
 

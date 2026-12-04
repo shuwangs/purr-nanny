@@ -57,7 +57,7 @@ class UpdateCat(Input):
 
 
 def profile_changes(args, existing=None):
-    from server.application.backend import DomainError
+    from server.services.contracts import DomainError
     values = {key: value for key, value in (existing or {}).items() if key != "cat_id"}
     values.update({key: args[key] for key in ("name", "meals_per_day", "meal_schedule", "species", "age", "special_care") if key in args and args[key] is not None})
     values.setdefault("species", "cat")
@@ -98,13 +98,13 @@ class Event(Input):
 
     @model_validator(mode="after")
     def details_match_type(self):
-        from server.event_details import validate
+        from server.schemas.event_details import validate
         validate(self.event_type, self.details)
         return self
 
     @classmethod
     def model_json_schema(cls, **kwargs):
-        from server.event_details import DETAIL_MODELS
+        from server.schemas.event_details import DETAIL_MODELS
         schema = super().model_json_schema(**kwargs)
         schema['properties']['occurred_at']['anyOf'].append({'type': 'string', 'pattern': r'^\s*$'})
         schema['allOf'] = [
