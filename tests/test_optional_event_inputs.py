@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 from starlette.testclient import TestClient
-from server.interfaces.mcp.app import build_app
+from server.routers.mcp.app import build_app
 from server.schemas.care_tools import MODELS
 from server.identity import BearerMapping
 from server.services.care import RulesBackend

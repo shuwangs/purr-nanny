@@ -130,7 +130,7 @@ def test_all_stories_through_sdk_http_client(tmp_path):
     import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
-    from server.interfaces.mcp.app import build_app
+    from server.routers.mcp.app import build_app
     from server.identity import BearerMapping
     sns = SNS()
     token, other_token = 'a'*40, 'b'*40
