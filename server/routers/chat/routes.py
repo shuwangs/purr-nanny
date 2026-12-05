@@ -5,9 +5,10 @@ import anyio
 from pydantic import ValidationError
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
-from server.adapters.models import BedrockModel, UnconfiguredModel
+from server.adapters.models.base import UnconfiguredModel
+from server.adapters.models.bedrock import BedrockModel
 from server.adapters.models.demo import DemoModel
-from server.adapters.models.openai import OpenAIModel
+from server.adapters.models.ollama import OllamaModel
 from server.services.contracts import DomainError
 from server.identity import identity
 from server.schemas.chat import ChatMessage, Message, NewPet
@@ -19,8 +20,8 @@ from .responses import error
 
 
 def model_label(model):
-    if isinstance(model, OpenAIModel):
-        return 'OpenAI · ' + model.model_id
+    if isinstance(model, OllamaModel):
+        return 'Ollama · ' + model.model_id
     if isinstance(model, DemoModel):
         return 'DEMO · Fixed rules / No AI model · Saves real local records'
     if isinstance(model, BedrockModel):

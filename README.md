@@ -40,7 +40,7 @@ reloads frontend changes and proxies API and card requests to the chat service.
 
 For natural-language AI, use one of the existing adapters:
 
-- OpenAI: set `CAT_NANNY_CHAT_MODE=openai`, `OPENAI_API_KEY`, and `CAT_NANNY_OPENAI_MODEL` (default `gpt-4.1-mini`).
+- Ollama: start Ollama and run `ollama pull qwen3.5:4b`. Set `CAT_NANNY_CHAT_MODE=ollama`; optionally set `CAT_NANNY_OLLAMA_MODEL` to another installed model that supports tool calling. The chat service connects to the local Ollama API on port 11434.
 - Bedrock: omit the chat-mode setting and configure AWS credentials, region, and `CAT_NANNY_BEDROCK_MODEL_ID` for a tool-capable model.
 
 Restart the chat service after configuration changes. Exported shell variables override `.env`. Keys stay on the server; model inference sends conversation context and tool results to the selected provider and can incur charges. Live provider access is not established by mocked tests.

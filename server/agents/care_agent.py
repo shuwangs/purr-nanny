@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from server.services.contracts import DomainError
-from server.adapters.models import ModelUnavailable
+from server.adapters.models.base import ModelUnavailable
 
 from .prompts import SYSTEM_PROMPT
 
@@ -224,7 +224,7 @@ class Agent:
                     context = json.dumps(dict(recorded_by=recorded_by,recorders=recorders or [],current_time=self.clock().astimezone(ZoneInfo(principal.timezone)).isoformat(),timezone=principal.timezone,selected_cat=state['selected_cat'],cats=cats,pending_follow_up=state['pending'],pending_follow_ups=([state['pending']] if state['pending'] else [])+state.get('pending_queue',[])),ensure_ascii=False)
                     reply = await self.model.complete(state['transcript'],model_tools(tools),SYSTEM_PROMPT+'\nTrusted session context: '+context)
                     if not reply.calls:
-                        state['transcript'].append(dict(role='assistant',content=[dict(text=reply.text or 'Please provide a care observation or question.')],provider_output=reply.provider_output))
+                        state['transcript'].append(dict(role='assistant',content=[dict(text=reply.text or 'Please provide a care observation or question.')]))
                         result = self.response(session,message,state,reply.text,'needs_clarification' if state['pending'] else 'ready')
                         save(result)
                         return result
@@ -235,7 +235,7 @@ class Agent:
                         index = state['steps'] + len(calls)
                         calls.append(dict(id=call['id'],name=call['name'],arguments=call['arguments'],key=hashlib.sha256(f'{session}:{message}:{index}'.encode()).hexdigest()))
                     state['plan'] = dict(calls=calls,completed=[],text=reply.text)
-                    state['transcript'].append(dict(role='assistant',content=[{'toolUse':dict(toolUseId=c['id'],name=c['name'],input=c['arguments'])} for c in calls],provider_output=reply.provider_output))
+                    state['transcript'].append(dict(role='assistant',content=[{'toolUse':dict(toolUseId=c['id'],name=c['name'],input=c['arguments'])} for c in calls]))
                     save()  # Persist the model's exact intent before any external write.
                 plan = state['plan']
                 while len(plan['completed']) < len(plan['calls']):
@@ -353,7 +353,6 @@ class Agent:
                 if completed:
                     # Retain successful calls and their paired results; omit unexecuted calls.
                     state['transcript'][-1]['content'] = state['transcript'][-1]['content'][:len(completed)]
-                    state['transcript'][-1].pop('provider_output', None)
                     state['transcript'].append(dict(role='user',content=completed))
                 else:
                     state['transcript'].pop()

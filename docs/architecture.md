@@ -3,7 +3,7 @@
 ```mermaid
 flowchart LR
     Browser[Chat and Echo preview] --> Chat[Chat service :8001]
-    Chat --> Model[Demo / OpenAI / Bedrock]
+    Chat --> Model[Demo / Ollama / Bedrock]
     Chat --> MCP[Authenticated MCP service :8000]
     MCP --> Rules[Care service]
     Rules --> SQLite[(SQLite care records)]

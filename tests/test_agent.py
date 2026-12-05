@@ -9,7 +9,8 @@ from server.routers.chat.app import build_chat_app
 from storage.conversations import Conversations
 from server.identity import BearerMapping, Identity
 from server.adapters.mcp_client import MCPGateway
-from server.adapters.models import BedrockModel, ModelReply, ModelUnavailable
+from server.adapters.models.base import ModelReply, ModelUnavailable
+from server.adapters.models.bedrock import BedrockModel
 from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 
@@ -112,9 +113,14 @@ def test_bedrock_converse_adapter_and_unavailable():
         def converse(self,**kwargs):
             assert kwargs['modelId']=='configured-model'
             assert kwargs['toolConfig']['tools'][0]['toolSpec']['inputSchema']['json']=={'type':'object'}
+            assert kwargs['messages'] == [{'role': 'user', 'content': [{'text': 'my cats'}]}]
             return {'stopReason':'tool_use','output':{'message':{'content':[{'toolUse':{'toolUseId':'call-1','name':'list_cats','input':{}}}]}}}
     async def exercise():
-        reply=await BedrockModel(Client(),'configured-model').complete([{'role':'user','content':[{'text':'my cats'}]}],[dict(name='list_cats',description='List',inputSchema={'type':'object'})],'system')
+        reply = await BedrockModel(Client(), 'configured-model').complete(
+            [{'role': 'user', 'content': [{'text': 'my cats'}], 'legacy_metadata': []}],
+            [dict(name='list_cats', description='List', inputSchema={'type': 'object'})],
+            'system',
+        )
         assert reply.calls[0]['name']=='list_cats'
     anyio.run(exercise)
 
