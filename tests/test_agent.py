@@ -3,14 +3,14 @@ from datetime import datetime, timezone
 import anyio
 import httpx
 import pytest
-from server.agent import Agent
-from server.mcp.app import build_app
-from server.chat_app import build_chat_app
+from server.agents.care_agent import Agent
+from server.routers.mcp.app import build_app
+from server.routers.chat.app import build_chat_app
 from storage.conversations import Conversations
 from server.identity import BearerMapping, Identity
-from server.mcp.client import MCPGateway
-from server.models import BedrockModel, ModelReply, ModelUnavailable
-from storage.backend import RulesBackend
+from server.adapters.mcp_client import MCPGateway
+from server.adapters.models import BedrockModel, ModelReply, ModelUnavailable
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 
 TOKEN = 'a'*40
@@ -80,7 +80,7 @@ def test_journal_recovers_ambiguous_write_without_duplicate(tmp_path, failure):
     class Gateway:
         fail = True
         async def tools(self,bearer):
-            from server.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             data = backend.execute(name,args,PRINCIPAL,NOW)
@@ -163,7 +163,7 @@ def test_provider_failure_preserves_warning_and_resumes_without_rewriting(tmp_pa
     class Gateway:
         writes=0
         async def tools(self,bearer):
-            from server.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             if name.startswith('log_'): self.writes+=1
@@ -185,7 +185,7 @@ def test_provider_failure_preserves_warning_and_resumes_without_rewriting(tmp_pa
 
 
 def test_conversation_concurrency_and_auto_session_retry(tmp_path):
-    from server.backend import DomainError
+    from server.services.contracts import DomainError
     store=Conversations(tmp_path/'chat')
     session=store.session_for_message('home','message-1')
     assert store.session_for_message('home','message-1')==session
@@ -207,7 +207,7 @@ def test_model_cannot_supply_server_owned_identity_or_event_reference(tmp_path):
     cat=backend.execute('add_cat',dict(name='Mochi',idempotency_key='create-cat'),PRINCIPAL,NOW)['cat']['cat_id']
     class Gateway:
         async def tools(self,bearer):
-            from server.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             assert name=='list_cats'
@@ -226,7 +226,7 @@ def test_unstated_health_details_and_time_remain_unknown(tmp_path):
     cat = backend.execute('add_cat',dict(name='Mochi',idempotency_key='create-cat'),PRINCIPAL,NOW)['cat']['cat_id']
     class Gateway:
         async def tools(self,bearer):
-            from server.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             assert bearer == TOKEN
@@ -260,7 +260,7 @@ def test_unstated_health_details_and_time_remain_unknown(tmp_path):
     ('blood',True,'blood','blood earlier, no blood now',False),
 ])
 def test_boolean_evidence_must_support_value(field,value,quote,message,expected):
-    from server.agent import supported_boolean
+    from server.agents.care_agent import supported_boolean
     assert supported_boolean(field,value,quote,message) is expected
 
 
@@ -279,7 +279,7 @@ def test_boolean_evidence_must_support_value(field,value,quote,message,expected)
     ('food','wet food','fed wet food',True),
 ])
 def test_details_require_matching_values(field,value,quote,expected):
-    from server.agent import supported_detail
+    from server.agents.care_agent import supported_detail
     assert supported_detail(field,value,quote,quote) is expected
 
 
@@ -288,7 +288,7 @@ def qa_agent(tmp_path):
     cats = [backend.execute('add_cat',dict(name=name,idempotency_key=name),PRINCIPAL,NOW)['cat']['cat_id'] for name in ('Mochi','Miso')]
     class Gateway:
         async def tools(self,bearer):
-            from server.mcp.contracts import MODELS,DESCRIPTIONS
+            from server.schemas.care_tools import MODELS,DESCRIPTIONS
             return [dict(name=name,description=DESCRIPTIONS[name],inputSchema=model.model_json_schema()) for name,model in MODELS.items()]
         async def call(self,bearer,name,args):
             return dict(name=name,is_error=False,structuredContent=backend.execute(name,args,PRINCIPAL,NOW))
@@ -399,12 +399,12 @@ def test_qa_unresolvable_or_future_time_requires_clarification(tmp_path,quote):
     ('less','吃得少','不是吃得少，没有进食',False),
 ])
 def test_qa_enum_negation_and_conflicts(value,quote,message,expected):
-    from server.agent import supported_detail
+    from server.agents.care_agent import supported_detail
     assert supported_detail('eating',value,quote,message) is expected
 
 
 def test_current_recorder_and_care_performer_are_separate(tmp_path):
-    from server.models.demo import DemoModel
+    from server.adapters.models.demo import DemoModel
     backend,cats,store,gateway = qa_agent(tmp_path)
     app = build_chat_app(agent=Agent(store,DemoModel(),gateway,clock=lambda:NOW),
         mapping=BearerMapping({TOKEN:dict(household_id='home',timezone='America/Chicago')}),
@@ -448,7 +448,7 @@ def test_current_recorder_and_care_performer_are_separate(tmp_path):
 
 
 def test_demo_food_change_typo_prompts_and_supplements_same_event(tmp_path):
-    from server.models.demo import DemoModel
+    from server.adapters.models.demo import DemoModel
     backend,cats,store,gateway=qa_agent(tmp_path)
     session=store.create('home')
     async def exercise():
@@ -470,7 +470,7 @@ def test_demo_food_change_typo_prompts_and_supplements_same_event(tmp_path):
 
 
 def test_demo_explicit_food_transition(tmp_path):
-    from server.models.demo import DemoModel
+    from server.adapters.models.demo import DemoModel
     backend,cats,store,gateway=qa_agent(tmp_path)
     async def exercise():
         result=await Agent(store,DemoModel(),gateway,clock=lambda:NOW).chat(PRINCIPAL,TOKEN,store.create('home'),'explicit-food-change','Mochi switched food from wet food to dry food',cats[0],recorded_by='Shu')
@@ -481,7 +481,7 @@ def test_demo_explicit_food_transition(tmp_path):
 
 
 def test_demo_short_yes_no_answers_only_active_question(tmp_path):
-    from server.models.demo import DemoModel
+    from server.adapters.models.demo import DemoModel
     backend,cats,store,gateway=qa_agent(tmp_path)
     async def exercise():
         session=store.create('home')
@@ -502,7 +502,7 @@ def test_demo_short_yes_no_answers_only_active_question(tmp_path):
 
 
 def test_short_answer_does_not_guess_enum_or_unprompted_fact():
-    from server.agent import pending_boolean_answer
+    from server.agents.care_agent import pending_boolean_answer
     assert pending_boolean_answer(None,'no') is None
     assert pending_boolean_answer({'questions':[{'field':'eating'}]},'no') is None
     assert pending_boolean_answer({'questions':[{'field':'blood'}]},'no, maybe') is None
@@ -524,7 +524,7 @@ def test_add_pet_form_through_authenticated_mcp(tmp_path):
                 assert (await client.post('/api/pets',json=payload)).status_code == 401
                 await client.post('/api/chat/login',json={'password':'chat-password'})
                 assert (await client.post('/api/pets',json=payload,headers={'Origin':'https://evil.example'})).status_code == 403
-                for invalid in [dict(name=' '),dict(meals_per_day=0),dict(meals_per_day=2.5),dict(household_id='other')]:
+                for invalid in [dict(name=' '),dict(meals_per_day=0),dict(meals_per_day=2.5),dict(species='rabbit'),dict(age=-1),dict(age='2'),dict(special_care='x' * 501),dict(household_id='other')]:
                     assert (await client.post('/api/pets',json={**payload,**invalid})).status_code == 400
                 first = await client.post('/api/pets',json=payload)
                 assert first.status_code == 200
@@ -535,12 +535,62 @@ def test_add_pet_form_through_authenticated_mcp(tmp_path):
                 assert len(repository.list_cats('home')) == 1
                 assert repository.list_cats('other') == []
                 assert model.calls == 0
+
+                # Profiles and retry results written before species was introduced stay usable.
+                with repository.connect() as db:
+                    db.execute("UPDATE b_cats SET body=json_remove(body, '$.species')")
+                    db.execute("UPDATE b_retries SET result=json_remove(result, '$.species')")
+                explicit_cat = await client.post('/api/pets', json={**payload, 'species': 'cat'})
+                assert explicit_cat.json() == first.json()
+                dog_payload = dict(
+                    name='Biscuit', species='dog', request_id='create-biscuit',
+                    age=0.5, special_care='  Use a slow feeder.  ',
+                )
+                dog = (await client.post('/api/pets', json=dog_payload)).json()['cat']
+                assert dog['species'] == 'dog'
+                assert dog['age'] == 0.5
+                assert dog['special_care'] == 'Use a slow feeder.'
+                assert (await client.post('/api/pets', json=dog_payload)).json()['cat'] == dog
+                assert (await client.post('/api/pets', json={**dog_payload, 'species': 'cat'})).status_code == 409
+                profiles = (await client.get('/api/chat/session')).json()['cats']
+                assert {pet['name']: pet['species'] for pet in profiles} == {'Biscuit': 'dog', 'Luna': 'cat'}
+                assert next(pet for pet in profiles if pet['cat_id'] == dog['cat_id']) == dog
+
+                from server.adapters.models.demo import DemoModel
+                agent.model = DemoModel()
+                logged = await client.post('/api/chat', json=dict(
+                    request_id='biscuit-vomiting', message='Biscuit vomited with blood',
+                    cat_id=dog['cat_id'], recorded_by='Shu',
+                ))
+                assert logged.status_code == 200
+                reply = logged.json()
+                result = reply['results'][-1]['structuredContent']
+                assert result['logged'] and result['event']['details']['blood'] is True
+                assert result['analysis_status'] == 'unavailable'
+                assert not result['red_flags']
+                assert 'your dog' in result['follow_up'][0]['question']
+                assert 'available for cats only' in reply['reply']
+
+                today = await client.post('/api/chat', json=dict(
+                    request_id='biscuit-today', message='What happened today?', cat_id=dog['cat_id'],
+                ))
+                today_result = today.json()['results'][-1]['structuredContent']
+                assert today_result['cat']['species'] == 'dog'
+                assert today_result['events'][0]['event_id'] == result['event_id']
+                summary = await client.post('/api/chat', json=dict(
+                    request_id='biscuit-summary', message='Show the vet summary', cat_id=dog['cat_id'],
+                ))
+                summary_result = summary.json()['results'][-1]['structuredContent']
+                assert summary_result['timeline'][0]['event_id'] == result['event_id']
+                assert summary_result['red_flags'] == []
+                assert summary_result['cat'] == dog
+                assert {item['pattern_id'] for item in summary_result['patterns']} == {'frequency', 'weight_trend'}
     anyio.run(exercise)
 
 
 @pytest.mark.parametrize('word', ['feed', 'fed'])
 def test_demo_feeding_at_clock_time(tmp_path, word):
-    from server.models.demo import DemoModel
+    from server.adapters.models.demo import DemoModel
     from zoneinfo import ZoneInfo
     backend,cats,store,gateway = qa_agent(tmp_path)
     async def exercise():
@@ -556,7 +606,7 @@ def test_demo_feeding_at_clock_time(tmp_path, word):
 
 @pytest.mark.parametrize('text', ['I will feed Mochi at 10 am', "I did not feed Mochi", 'Did I feed Mochi today?', 'I fed Mochi yesterday at 10 am', 'I feed Mochi at 10 pm'])
 def test_demo_feeding_noncompleted_or_unclear_does_not_write(tmp_path, text):
-    from server.models.demo import DemoModel
+    from server.adapters.models.demo import DemoModel
     backend,cats,store,gateway = qa_agent(tmp_path)
     async def exercise():
         await Agent(store,DemoModel(),gateway,clock=lambda:NOW).chat(
@@ -567,13 +617,13 @@ def test_demo_feeding_noncompleted_or_unclear_does_not_write(tmp_path, text):
 
 @pytest.mark.parametrize('phrase', ['10', 'at 10', 'today at 10', 'today at 10:30'])
 def test_ambiguous_clock_asks_only_for_meridiem(phrase):
-    from server.agent import observation_time
-    from server.backend import DomainError
+    from server.agents.care_agent import observation_time
+    from server.services.contracts import DomainError
     with pytest.raises(DomainError, match='AM or PM today'):
         observation_time(phrase, f'I feed Coco {phrase}', NOW, 'America/Chicago')
 
 
 def test_today_clock_uses_household_timezone():
-    from server.agent import observation_time
+    from server.agents.care_agent import observation_time
     assert observation_time('today at 10am', 'I feed Coco today at 10am', NOW,
                             'America/Chicago') == '2026-10-12T10:00:00-05:00'

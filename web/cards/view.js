@@ -50,7 +50,10 @@
     if (data.error) { root.append(node('p', data.error.message || 'Request failed.', 'notice')); return; }
     const events = Array.isArray(data.timeline) ? data.timeline : (Array.isArray(data.events) ? data.events : []);
     if (data.includes_sample_data || events.some(e => e.source === 'seed')) root.append(node('p', 'Includes sample data for demo', 'sample'));
-    root.append(node('p', data.cat?.name || 'Cat care record', 'subtitle'));
+    root.append(node('p', data.cat?.name || 'Pet care record', 'subtitle'));
+    const age = data.cat?.age;
+    if (typeof age === 'number') root.append(node('p', `Profile age: ${age} ${age === 1 ? 'year' : 'years'}`, 'muted'));
+    if (data.cat?.special_care) root.append(node('p', 'Special care: ' + data.cat.special_care, 'notice'));
     const zone = displayZone(data);
     const byId = new Map(events.map((event, index) => [event.event_id, {event, number:index + 1}]));
     function evidenceText(ids) {
@@ -72,7 +75,7 @@
         s.append(card);
       }
     }
-    if (!data.analysis_status || data.analysis_status === 'unavailable') root.append(node('p', 'Health analysis unavailable. An empty signal list does not establish that your cat is healthy.', 'notice'));
+    if (!data.analysis_status || data.analysis_status === 'unavailable') root.append(node('p', 'Health analysis unavailable. An empty signal list does not establish that your pet is healthy.', 'notice'));
     for (const limitation of data.limitations || []) root.append(node('p', limitation, 'muted'));
     const notifications = {disabled:'Notifications disabled.', queued:'Notification queued; sending is not yet confirmed.', sent:'Notification accepted by the provider. Delivery and reading are unconfirmed.', uncertain:'Notification outcome uncertain. Provider acceptance and delivery are unconfirmed; review before retrying.', failed:'Notification failed. Do not assume the family was notified.'};
     root.append(node('p', notifications[data.notification_status?.state] || 'Notification status unknown.', 'muted'));

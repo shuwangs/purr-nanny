@@ -2,8 +2,8 @@ import asyncio
 import json
 import httpx
 import pytest
-from server.models.openai import OpenAIModel, response_input
-from server.models import ModelUnavailable
+from server.adapters.models.openai import OpenAIModel, response_input
+from server.adapters.models import ModelUnavailable
 
 
 def test_openai_round_trip_tool_and_reply():
