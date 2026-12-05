@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from server.adapters.models import ModelReply
+from server.adapters.models.base import ModelReply
 
 
 class DemoModel:

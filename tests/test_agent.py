@@ -9,7 +9,8 @@ from server.routers.chat.app import build_chat_app
 from storage.conversations import Conversations
 from server.identity import BearerMapping, Identity
 from server.adapters.mcp_client import MCPGateway
-from server.adapters.models import BedrockModel, ModelReply, ModelUnavailable
+from server.adapters.models.base import ModelReply, ModelUnavailable
+from server.adapters.models.bedrock import BedrockModel
 from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 
@@ -112,9 +113,14 @@ def test_bedrock_converse_adapter_and_unavailable():
         def converse(self,**kwargs):
             assert kwargs['modelId']=='configured-model'
             assert kwargs['toolConfig']['tools'][0]['toolSpec']['inputSchema']['json']=={'type':'object'}
+            assert kwargs['messages'] == [{'role': 'user', 'content': [{'text': 'my cats'}]}]
             return {'stopReason':'tool_use','output':{'message':{'content':[{'toolUse':{'toolUseId':'call-1','name':'list_cats','input':{}}}]}}}
     async def exercise():
-        reply=await BedrockModel(Client(),'configured-model').complete([{'role':'user','content':[{'text':'my cats'}]}],[dict(name='list_cats',description='List',inputSchema={'type':'object'})],'system')
+        reply = await BedrockModel(Client(), 'configured-model').complete(
+            [{'role': 'user', 'content': [{'text': 'my cats'}], 'legacy_metadata': []}],
+            [dict(name='list_cats', description='List', inputSchema={'type': 'object'})],
+            'system',
+        )
         assert reply.calls[0]['name']=='list_cats'
     anyio.run(exercise)
 
@@ -506,6 +512,42 @@ def test_short_answer_does_not_guess_enum_or_unprompted_fact():
     assert pending_boolean_answer(None,'no') is None
     assert pending_boolean_answer({'questions':[{'field':'eating'}]},'no') is None
     assert pending_boolean_answer({'questions':[{'field':'blood'}]},'no, maybe') is None
+
+
+def test_listing_pets_does_not_write_or_lose_pending_observation(tmp_path):
+    backend, cats, store, gateway = qa_agent(tmp_path)
+    model = Scripted([
+        call('log_health_event', event_type='vomiting', details={}),
+        call('log_health_event', event_type='vomiting', continue_event=True, details={}),
+        call('log_health_event', event_type='vomiting', continue_event=True, details={}),
+    ])
+    backend.execute('add_cat', {'name': 'Biscuit', 'species': 'dog'}, PRINCIPAL, NOW)
+
+    async def exercise():
+        agent = Agent(store, model, gateway, clock=lambda: NOW)
+        session = store.create('home')
+        first = await agent.chat(PRINCIPAL, TOKEN, session, 'list-pet-first', 'Mochi vomited', cats[0])
+        before = backend.repository.list_events('home', cats[0])
+
+        listed = await agent.chat(PRINCIPAL, TOKEN, session, 'list-pet-second', 'list our pet')
+        assert [result['name'] for result in listed['tool_results']] == ['list_cats']
+        assert 'Mochi (cat)' in listed['reply'] and 'Biscuit (dog)' in listed['reply']
+        assert 'Was there blood' not in listed['reply']
+        assert listed['pending_follow_up'] == first['pending_follow_up']
+        assert model.calls == 1
+        assert backend.repository.list_events('home', cats[0]) == before
+
+        unrelated = await agent.chat(PRINCIPAL, TOKEN, session, 'list-pet-third', 'hello')
+        assert unrelated['error']['code'] == 'follow_up_details_required'
+        assert backend.repository.list_events('home', cats[0]) == before
+
+        answered = await agent.chat(PRINCIPAL, TOKEN, session, 'list-pet-fourth', 'no')
+        updated = answered['tool_results'][0]['structuredContent']['event']
+        assert updated['event_id'] == before[0]['event_id']
+        assert updated['details']['blood'] is False
+        assert len(backend.repository.list_events('home', cats[0])) == 1
+
+    anyio.run(exercise)
 
 
 def test_add_pet_form_through_authenticated_mcp(tmp_path):

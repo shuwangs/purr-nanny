@@ -11,15 +11,18 @@ from starlette.staticfiles import StaticFiles
 
 import web
 from server.adapters.mcp_client import MCPGateway
-from server.adapters.models import BedrockModel, UnconfiguredModel
+from server.adapters.models.base import UnconfiguredModel
+from server.adapters.models.bedrock import BedrockModel
 from server.adapters.models.demo import DemoModel
-from server.adapters.models.openai import OpenAIModel
+from server.adapters.models.ollama import OllamaModel
 from server.agents.care_agent import Agent
 from server.identity import BearerMapping
 from storage.conversations import Conversations
 
 from .auth import ChatAuth, ChatSessions
 from .routes import ChatRoutes
+import boto3
+from botocore.config import Config
 
 
 def build_chat_app(
@@ -89,14 +92,9 @@ def create_app():
     model = UnconfiguredModel()
     if mode == "demo":
         model = DemoModel()
-    elif mode == "openai":
-        model = OpenAIModel(
-            os.getenv("OPENAI_API_KEY"),
-            os.getenv("CAT_NANNY_OPENAI_MODEL", "gpt-4.1-mini"),
-        )
-    elif model_id:
-        import boto3
-        from botocore.config import Config
+    elif mode == "ollama":
+        model = OllamaModel(os.getenv("CAT_NANNY_OLLAMA_MODEL", "qwen3.5:4b"))
+    elif mode in (None, "", "bedrock") and model_id:
 
         config = Config(
             connect_timeout=3, read_timeout=45, retries={"total_max_attempts": 1}
