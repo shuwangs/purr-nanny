@@ -5,13 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from starlette.testclient import TestClient
 
-from server.mcp.app import build_app
-from server.backend import DomainError
-from storage.backend import RulesBackend
+from server.routers.mcp.app import build_app
+from server.services.contracts import DomainError
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
-from server.mcp.contracts import HealthEvent
+from server.schemas.care_tools import HealthEvent
 from server.identity import BearerMapping, Identity
-from server.notifications import Notifications
+from server.adapters.notifications import Notifications
 
 NOW = datetime(2026, 10, 12, 18, tzinfo=timezone.utc)
 A = Identity("home-a", "America/Chicago")
@@ -41,8 +41,9 @@ def test_retry_update_restart_and_isolation(backend):
     assert corrected["event"]["details"]["blood"] is None
     restarted = RulesBackend(SQLiteRepository(backend.repository.path))
     assert len(restarted.execute("get_today", {"cat_id": cat}, A, NOW)["events"]) == 1
-    with pytest.raises(DomainError, match="Cat not found"):
+    with pytest.raises(DomainError, match="Pet not found") as error:
         restarted.execute("get_today", {"cat_id": cat}, B, NOW)
+    assert error.value.code == "not_found"
     with pytest.raises(DomainError) as conflict:
         backend.execute("log_health_event", event(cat, details={"blood": True}), A, NOW)
     assert conflict.value.code == "idempotency_conflict"
@@ -141,7 +142,7 @@ def test_notification_deduplication_and_failure(tmp_path, failure):
 
 
 def test_startup_requires_identity_and_blocks_unconfigured_production(monkeypatch, tmp_path):
-    from server.mcp.app import create_app
+    from server.routers.mcp.app import create_app
     monkeypatch.setenv("CAT_NANNY_DB", str(tmp_path / "startup.sqlite3"))
     monkeypatch.delenv("CAT_NANNY_TOKEN_MAP", raising=False)
     with pytest.raises(ValueError, match="anonymous access"):

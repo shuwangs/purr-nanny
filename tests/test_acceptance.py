@@ -2,11 +2,11 @@
 from datetime import datetime, timezone
 import pytest
 from storage import SQLiteRepository
-from storage.backend import RulesBackend
-from server.backend import DomainError
-from server.mcp.contracts import MODELS
+from server.services.care import RulesBackend
+from server.services.contracts import DomainError
+from server.schemas.care_tools import MODELS
 from server.identity import Identity
-from server.notifications import Notifications
+from server.adapters.notifications import Notifications
 
 NOW = datetime(2026, 10, 12, 18, tzinfo=timezone.utc)
 

@@ -24,8 +24,8 @@ QUESTIONS = {
 }
 
 
-def follow_up(event):
-    return [{'field': field, 'question': question} for field, question in QUESTIONS.get(event['event_type'], {}).items()
+def follow_up(event, *, species="cat"):
+    return [{'field': field, 'question': question.replace('your cat', 'your dog') if species == 'dog' else question} for field, question in QUESTIONS.get(event['event_type'], {}).items()
             if event.get('details', {}).get(field) is None]
 
 
@@ -82,17 +82,14 @@ def red_flags(events, now):
     return sorted(flags, key=lambda f: ({'emergency': 0, 'urgent': 1, 'warning': 2}[f['level']], f['rule_id']))
 
 
-def patterns(events, now, days=7):
+def patterns(events, now, days=7, *, include_cat_patterns=True):
     now = timestamp(now)
     if not 1 <= days <= 90:
         raise ValueError('days must be between 1 and 90')
     start = now - timedelta(days=days)
     selected = sorted([e for e in events if start <= timestamp(e['occurred_at']) <= now], key=lambda e: (timestamp(e['occurred_at']), e['event_id']))
     window = {'start': start.isoformat(), 'end': now.isoformat(), 'days': days}
-    vomits = [e for e in selected if e['event_type'] == 'vomiting']
-    known = [e for e in vomits if isinstance(e.get('details', {}).get('after_meal'), bool)]
-    output = [dict(pattern_id='frequency', status='observed' if selected else 'insufficient_data', window=window, counts=dict(Counter(e['event_type'] for e in selected)), denominator=days, denominator_unit='calendar_days', sample_size=len(selected), evidence=[e['event_id'] for e in selected]),
-              dict(pattern_id='vomiting_after_meal', status='observed' if len(known) >= 3 else 'insufficient_data', window=window, numerator=sum(e['details']['after_meal'] for e in known), denominator=len(known), sample_size=len(known), evidence=[e['event_id'] for e in known])]
+    output = [dict(pattern_id='frequency', status='observed' if selected else 'insufficient_data', window=window, counts=dict(Counter(e['event_type'] for e in selected)), denominator=days, denominator_unit='calendar_days', sample_size=len(selected), evidence=[e['event_id'] for e in selected])]
     weights = weight_measurements(events, now, days)
     change, percentage = weight_delta(weights)
     output.append(dict(pattern_id='weight_trend', status='observed' if change is not None else 'insufficient_data',
@@ -100,6 +97,11 @@ def patterns(events, now, days=7):
                        change_kg=float(change) if change is not None else None,
                        change_percent=float(percentage) if percentage is not None else None,
                        evidence=[e['event_id'] for e in weights]))
+    if not include_cat_patterns:
+        return output
+    vomits = [e for e in selected if e['event_type'] == 'vomiting']
+    known = [e for e in vomits if isinstance(e.get('details', {}).get('after_meal'), bool)]
+    output.insert(1, dict(pattern_id='vomiting_after_meal', status='observed' if len(known) >= 3 else 'insufficient_data', window=window, numerator=sum(e['details']['after_meal'] for e in known), denominator=len(known), sample_size=len(known), evidence=[e['event_id'] for e in known]))
     changes = [e for e in selected if e['event_type'] == 'food_change']
     comparison = dict(pattern_id='food_change_comparison', status='insufficient_data', window=window, sample_size=0, denominator=0, evidence=[])
     if len(changes) == 1:
@@ -113,11 +115,11 @@ def patterns(events, now, days=7):
     return output
 
 
-def vet_summary(cat, events, now, days=7):
-    stats = patterns(events, now, days)
+def vet_summary(cat, events, now, days=7, *, include_cat_analysis=True):
+    stats = patterns(events, now, days, include_cat_patterns=include_cat_analysis)
     ids = set(stats[0]['evidence'])
     timeline = sorted([e for e in events if e['event_id'] in ids], key=lambda e: (timestamp(e['occurred_at']), e['event_id']))
-    flags = red_flags(events, now)
+    flags = red_flags(events, now) if include_cat_analysis else []
     evidence_ids = {event_id for flag in flags for event_id in flag['evidence']}
     return dict(cat=cat, window=stats[0]['window'], timeline=timeline, patterns=stats,
                 red_flags=flags, includes_sample_data=any(e.get('source') == 'seed' for e in events if e['event_id'] in ids | evidence_ids),

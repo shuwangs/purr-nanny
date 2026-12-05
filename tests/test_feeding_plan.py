@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
-from server.mcp.contracts import MODELS
+from server.schemas.care_tools import MODELS
 from server.identity import Identity
-from storage.backend import RulesBackend
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 
 NOW = datetime(2026, 10, 12, 23, tzinfo=timezone.utc)

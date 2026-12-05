@@ -3,10 +3,10 @@ import json
 import pytest
 from pydantic import ValidationError
 from starlette.testclient import TestClient
-from server.mcp.app import build_app
-from server.mcp.contracts import MODELS
+from server.routers.mcp.app import build_app
+from server.schemas.care_tools import MODELS
 from server.identity import BearerMapping
-from storage.backend import RulesBackend
+from server.services.care import RulesBackend
 from storage.repository import SQLiteRepository
 
 NOW = datetime(2026, 10, 12, 18, tzinfo=timezone.utc)

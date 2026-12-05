@@ -1,5 +1,5 @@
 from pydantic import ValidationError
-from server.event_details import validate
+from server.schemas.event_details import validate
 from .repository import StorageError
 
 

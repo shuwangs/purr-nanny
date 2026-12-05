@@ -1,19 +1,19 @@
 # Platform contract v1.0
 
-Machine-readable schemas: `server/mcp/contracts.py`; discover the same schemas through `tools/list`. Unknown top-level fields are rejected. Every tool uses a trusted server identity; `household_id` and timezone cannot be supplied as tool arguments. Reporter is descriptive, optional, and never establishes permissions.
+Machine-readable schemas: `server/schemas/care_tools.py`; discover the same schemas through `tools/list`. Unknown top-level fields are rejected. Every tool uses a trusted server identity; `household_id` and timezone cannot be supplied as tool arguments. Reporter is descriptive, optional, and never establishes permissions.
 
 | Tool | Required input | Optional input |
 | --- | --- | --- |
 | list_cats | — | — |
-| add_cat | name, idempotency_key | — |
-| update_cat | cat_id, name | — |
+| add_cat | name, idempotency_key | species, age, special_care, meals_per_day, meal_schedule |
+| update_cat | cat_id and at least one change | species, name, age, special_care, meals_per_day, meal_schedule |
 | log_health_event | cat_id, event_type, idempotency_key | event_id, occurred_at, reporter, details, source |
 | log_care_event | cat_id, event_type, idempotency_key | event_id, occurred_at, reporter, details, source |
 | get_today | cat_id | — |
 | get_patterns | cat_id | days (1–90, default 7) |
 | get_vet_summary | cat_id | days (1–90, default 7) |
 
-Health types: vomiting, appetite, litter, energy, weight. Care types: feeding, water, litter_cleaning, medication, food_change. Cat names are 1–80 characters. Idempotency keys are 8–128 characters, scoped to the household across mutations. Repeat the exact key/input on network retries. A changed request with the same key returns idempotency_conflict. Follow-up answers use the existing event_id, matching cat/type/source, and a new key. Only supplied details change; missing facts remain unknown. Creating and correcting records preserves original recorded_at; updated_at tracks the correction.
+Health types: vomiting, appetite, litter, energy, weight. Care types: feeding, water, litter_cleaning, medication, food_change. Pet names are 1–80 characters. Idempotency keys are 8–128 characters, scoped to the household across mutations. Repeat the exact key/input on network retries. A changed request with the same key returns idempotency_conflict. Follow-up answers use the existing event_id, matching pet/type/source, and a new key. Only supplied details change; missing facts remain unknown. Creating and correcting records preserves original recorded_at; updated_at tracks the correction.
 
 occurred_at is an ISO 8601 date-time with an offset (Z accepted), normalized to UTC. Omission on initial recording defaults to explicit service time and sets time_defaulted=true. Future occurrence is rejected. Today uses household-local midnight including DST; rolling windows are durations ending at explicit reference time. RulesBackend includes observations exactly at reference time. Source is user (default) or seed; results containing seed data expose includes_sample_data=true. Consumers must display “Includes sample data for demo”.
 
@@ -40,7 +40,7 @@ Event detail fields are event-specific, nullable and optional. Unknown or unrela
 | medication | name, dose (text; recorded observations only) |
 | food_change | food, previous_food (text) |
 
-List cats before selecting a cat_id. Duplicate names return separate profiles; the client must ask which cat rather than guessing. An empty household returns an empty list.
+Use `list_cats` to discover household pets. The existing `cat_id`, `cat`, and `cats` fields identify or contain both cats and dogs. Profiles accept `species` values `cat` and `dog`. Existing profiles and requests that omit species are treated as cats on creation and read. Partial updates preserve omitted profile fields. Optional `age` records the age in years as entered. Optional `special_care` stores an owner note of up to 500 characters. An empty note clears it on update. Duplicate names return separate profiles; the client must ask which pet rather than guessing. An empty household returns an empty list. Dog results include factual observations, counts, and weight trends. Their `analysis_status` is `unavailable` because automatic health alerts apply to cats only.
 
 Readable views use display_timezone (trusted household timezone), also included in query window metadata. UTC ISO timestamps and internal rule/event IDs remain in structured data; HTML resources convert times and replace identifiers with human-readable signal and observation labels. warning-level signals mean next-visit discussion and do not send SNS notifications.
 
