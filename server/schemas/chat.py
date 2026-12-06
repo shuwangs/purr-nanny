@@ -29,3 +29,9 @@ class NewPet(BaseModel):
     age: PetAge | None = None
     special_care: SpecialCare | None = None
     meals_per_day: int | None = Field(default=None, strict=True, ge=1, le=12)
+
+
+class EmailReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    recipient: str = Field(min_length=3, max_length=254)
+    days: int = Field(default=30, strict=True, ge=1, le=90)

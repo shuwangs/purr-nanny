@@ -115,7 +115,10 @@ class Event(Input):
 
 
 class HealthEvent(Event):
-    event_type: Literal["vomiting", "appetite", "litter", "energy", "weight"]
+    event_type: Literal[
+        "vomiting", "diarrhea", "appetite", "litter", "stool",
+        "coughing", "sneezing", "limping", "energy", "weight",
+    ]
 
 
 class CareEvent(Event):
@@ -137,7 +140,7 @@ DESCRIPTIONS = {
     "list_cats": "List cats and dogs in the authenticated household. Select the pet by cat_id; ask which pet when names are ambiguous.",
     "add_cat": "Create a cat or dog profile. Set species when known; legacy requests default to cat. Ask which species when unclear. Save age in years and special care notes when supplied. Reuse the idempotency key on retries.",
     "update_cat": "Update a pet profile, species, age in years, special care notes, or optional feeding plan. Meal slots have unique meal_id, label, and optional household-local HH:MM time. meals_per_day alone does not identify meals.",
-    "log_health_event": "Record a health observation, never a diagnosis. For follow-up answers pass the existing event_id and a new idempotency key. Unknown details must remain unknown. Read red_flags before ordinary follow_up questions.",
+    "log_health_event": "Record a health observation such as vomiting, diarrhea, urination (litter), bowel movements (stool), coughing, sneezing, limping, or appetite changes; never a diagnosis. For follow-up answers pass the existing event_id and a new idempotency key. Unknown details must remain unknown. Read red_flags before ordinary follow_up questions.",
     "log_care_event": "Record care such as feeding or litter cleaning. For planned feeding supply details.meal_id from the pet profile. Multiple meals are normal; care_notes only asks to confirm another record for the same meal, and never blocks saving. Use event_id to supplement an existing record; reuse the idempotency key only for retries.",
     "get_today": "Read care and health records for today in the configured household timezone. Feeding summary reports every feeding with time, reporter, food and amount. A same-meal care note asks for confirmation; counts alone never establish overfeeding.",
     "get_patterns": "Read deterministic patterns with evidence and sample sizes. Never invent associations when data or the rules backend is unavailable.",

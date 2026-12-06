@@ -10,6 +10,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 import web
+from server.adapters.report_email import ReportEmail
 from server.adapters.mcp_client import MCPGateway
 from server.adapters.models.base import UnconfiguredModel
 from server.adapters.models.bedrock import BedrockModel
@@ -18,15 +19,18 @@ from server.adapters.models.ollama import OllamaModel
 from server.agents.care_agent import Agent
 from server.identity import BearerMapping
 from storage.conversations import Conversations
+from storage.pet_photos import PetPhotos
 
 from .auth import ChatAuth, ChatSessions
 from .routes import ChatRoutes
+from .pet_files import PetFilesRoutes
 import boto3
 from botocore.config import Config
 
 
 def build_chat_app(
-    *, agent, mapping, chat_password, mcp_token, allowed_hosts=None, recorders=None
+    *, agent, mapping, chat_password, mcp_token, allowed_hosts=None, recorders=None,
+    photos=None, report_email=None
 ):
     recorders = recorders if recorders is not None else ["Shu", "Alex", "Yuan"]
     if (
@@ -47,7 +51,8 @@ def build_chat_app(
         )
 
     frontend = Path(web.__file__).resolve().parent / "chat" / "dist"
-    handlers = ChatRoutes(agent=agent, frontend=frontend, recorders=recorders)
+    handlers = ChatRoutes(agent=agent, frontend=frontend, recorders=recorders, report_email_enabled=report_email is not None)
+    files = PetFilesRoutes(agent.gateway, photos, report_email)
     sessions = ChatSessions(chat_password)
 
     routes = [
@@ -56,10 +61,18 @@ def build_chat_app(
         Route("/api/chat/login", sessions.login, methods=["POST"]),
         Route("/api/chat/logout", sessions.logout, methods=["POST"]),
         Route("/api/pets", handlers.add_pet, methods=["POST"]),
+        Route("/api/observations/{event_id}/photo", files.record_photo),
+        Route("/api/pets/{pet_id}/report", files.download_report, methods=["GET"]),
+        Route("/api/pets/{pet_id}/report/email", files.email_report, methods=["POST"]),
         Route("/api/chat/session", handlers.bootstrap),
         Route("/api/chat", handlers.alias_chat, methods=["POST"]),
         Route("/api/chat/sessions", handlers.create_session, methods=["POST"]),
         Route("/api/chat/sessions/{conversation}", handlers.get_session),
+        Route(
+            "/api/chat/sessions/{conversation}/observations/{event_id}/photo",
+            files.observation_photo,
+            methods=["GET", "PUT"],
+        ),
         Route(
             "/api/chat/sessions/{conversation}/messages",
             handlers.respond,
@@ -106,6 +119,8 @@ def create_app():
 
     return build_chat_app(
         agent=Agent(store, model, gateway),
+        photos=PetPhotos(store.path),
+        report_email=ReportEmail.from_environment(),
         mapping=mapping,
         chat_password=os.environ["CAT_NANNY_CHAT_PASSWORD"],
         mcp_token=os.environ["CAT_NANNY_CHAT_MCP_TOKEN"],

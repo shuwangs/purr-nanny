@@ -14,7 +14,7 @@ from .prompts import SYSTEM_PROMPT
 
 # Deliberately small vocabulary: unsupported phrasing remains unknown for follow-up.
 BOOLEAN_PHRASES = {
-    "blood": (r"no blood|without blood|没有血|没血|不带血", r"\bblood\b|带血|有血"),
+    "blood": (r"no blood|without blood|没有血|没血|不带血", r"\bblood\b|带血|有血|血尿|尿血|便血"),
     "lethargy": (
         r"no weakness|not lethargic|no lethargy|精神正常|没有没精神|不虚弱",
         r"\bweakness\b|\blethargic\b|\blethargy\b|没精神|精神不好|虚弱",
@@ -72,10 +72,26 @@ def supported_boolean(field, value, quote, message):
 
 
 ENUM_PHRASES = {
+    "color": {
+        "clear": ("clear", "透明"),
+        "white": ("white", "白色"),
+        "yellow": ("yellow", "黄色"),
+        "green": ("green", "绿色"),
+        "brown": ("brown", "棕色", "褐色"),
+        "red": ("red", "红色"),
+        "pink": ("pink", "粉色"),
+        "black": ("black", "黑色"),
+        "orange": ("orange", "橙色"),
+    },
     "urine_output": {
-        "none": ("no urine", "没有尿", "无尿"),
-        "little": ("little urine", "少量尿", "尿量少"),
-        "normal": ("normal urine", "尿量正常"),
+        "none": ("no urine", "could not pee", "couldn't pee", "can't pee", "did not pee", "didn't pee", "没有尿", "无尿", "没尿", "尿不出来"),
+        "little": ("little urine", "a little pee", "only a few drops", "少量尿", "尿量少", "尿了几滴"),
+        "normal": ("normal urine", "peed normally", "尿量正常"),
+    },
+    "consistency": {
+        "normal": ("normal stool", "normal poop", "便便正常", "大便正常"),
+        "hard": ("hard stool", "hard poop", "便便很硬", "大便干硬"),
+        "soft": ("soft stool", "soft poop", "便便偏软", "软便"),
     },
     "eating": {
         "nothing": ("not eating", "eating nothing", "完全不吃", "没有进食"),
@@ -101,7 +117,10 @@ def supported_detail(field, value, quote, message):
             found = set()
             for choice, phrases in ENUM_PHRASES[field].items():
                 for phrase in phrases:
-                    for match in re.finditer(re.escape(phrase), source, re.I):
+                    pattern = re.escape(phrase)
+                    if field == "color" and phrase.isascii():
+                        pattern = rf"\b{pattern}\b"
+                    for match in re.finditer(pattern, source, re.I):
                         prefix = source[max(0, match.start() - 16) : match.start()]
                         suffix = source[match.end() : match.end() + 20]
                         if re.search(
@@ -292,9 +311,28 @@ class Agent:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def response(self, session, message, state, text, status, *, prompt_follow_up=True):
-        lines = mandatory_text(
-            state["tool_results"], state["pending"] if prompt_follow_up else None
-        )
+        pending = state["pending"]
+        if prompt_follow_up and status != "retry_required" and pending and pending["tool"] == "log_health_event":
+            # A question remains pending after it is shown so the next user message can answer it.
+            while pending and pending["tool"] == "log_health_event" and pending.get("asked", 0) >= 2:
+                pending = state["pending_queue"].pop(0) if state["pending_queue"] else None
+            state["pending"] = pending
+            if pending and pending["tool"] == "log_health_event":
+                pending["asked"] = pending.get("asked", 0) + 1
+            if not pending and status == "needs_clarification":
+                status = "ready"
+
+        visible_pending = pending if prompt_follow_up and status != "retry_required" else None
+        tool_results = []
+        for item in state["tool_results"]:
+            if item["name"] == "log_health_event":
+                content = item["structuredContent"]
+                question = []
+                if visible_pending and visible_pending["event_id"] == content.get("event_id"):
+                    question = visible_pending["questions"][:1]
+                item = {**item, "structuredContent": {**content, "follow_up": question}}
+            tool_results.append(item)
+        lines = mandatory_text(tool_results, visible_pending)
         if text and text not in lines:
             lines.append(text)
         return dict(
@@ -303,7 +341,7 @@ class Agent:
             message_id=message,
             status=status,
             reply="\n\n".join(lines),
-            tool_results=state["tool_results"],
+            tool_results=tool_results,
             pending_follow_up=state["pending"],
             pending_follow_ups=([state["pending"]] if state["pending"] else [])
             + state.get("pending_queue", []),
@@ -669,6 +707,12 @@ class Agent:
                             outstanding = (
                                 [state["pending"]] if state["pending"] else []
                             ) + state["pending_queue"]
+                            previous = next(
+                                (entry for entry in outstanding if entry["event_id"] == data["event_id"]),
+                                None,
+                            )
+                            if pending and previous and "asked" in previous:
+                                pending["asked"] = previous["asked"]
                             outstanding = [
                                 entry
                                 for entry in outstanding

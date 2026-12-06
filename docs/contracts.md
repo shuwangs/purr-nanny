@@ -13,7 +13,7 @@ Machine-readable schemas: `server/schemas/care_tools.py`; discover the same sche
 | get_patterns | cat_id | days (1–90, default 7) |
 | get_vet_summary | cat_id | days (1–90, default 7) |
 
-Health types: vomiting, appetite, litter, energy, weight. Care types: feeding, water, litter_cleaning, medication, food_change. Pet names are 1–80 characters. Idempotency keys are 8–128 characters, scoped to the household across mutations. Repeat the exact key/input on network retries. A changed request with the same key returns idempotency_conflict. Follow-up answers use the existing event_id, matching pet/type/source, and a new key. Only supplied details change; missing facts remain unknown. Creating and correcting records preserves original recorded_at; updated_at tracks the correction.
+Health types: vomiting, diarrhea, appetite, litter (urination), stool, coughing, sneezing, limping, energy, weight. Care types: feeding, water, litter_cleaning, medication, food_change. Pet names are 1–80 characters. Idempotency keys are 8–128 characters, scoped to the household across mutations. Repeat the exact key/input on network retries. A changed request with the same key returns idempotency_conflict. Chat asks at most two automatic follow-up questions per health observation. Follow-up answers use the existing event_id, matching pet/type/source, and a new key. Only supplied details change; missing facts remain unknown. Creating and correcting records preserves original recorded_at; updated_at tracks the correction.
 
 occurred_at is an ISO 8601 date-time with an offset (Z accepted), normalized to UTC. Omission on initial recording defaults to explicit service time and sets time_defaulted=true. Future occurrence is rejected. Today uses household-local midnight including DST; rolling windows are durations ending at explicit reference time. RulesBackend includes observations exactly at reference time. Source is user (default) or seed; results containing seed data expose includes_sample_data=true. Consumers must display “Includes sample data for demo”.
 
@@ -29,9 +29,12 @@ Event detail fields are event-specific, nullable and optional. Unknown or unrela
 
 | Event type | Detail fields |
 | --- | --- |
-| vomiting | blood, lethargy, after_meal (booleans) |
+| vomiting | blood, lethargy, after_meal (booleans), color (clear/white/yellow/green/brown/red/pink/black/orange) |
+| diarrhea | blood (boolean), duration_hours (finite nonnegative number) |
 | appetite | eating (normal/less/nothing), duration_hours (finite nonnegative number) |
-| litter | straining (boolean), urine_output (normal/little/none) |
+| litter | straining and blood (booleans), urine_output (normal/little/none) |
+| stool | consistency (normal/hard/soft), blood (boolean), duration_hours (finite nonnegative number) |
+| coughing, sneezing, limping | duration_hours (finite nonnegative number) |
 | energy | level (normal/reduced/severely_reduced) |
 | weight | weight_kg (finite positive number) |
 | feeding | food, amount (text) |

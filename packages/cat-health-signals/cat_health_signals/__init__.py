@@ -15,9 +15,14 @@ def timestamp(value):
 
 
 QUESTIONS = {
-    'vomiting': {'blood': 'Was there blood in the vomit?', 'lethargy': 'Is your cat unusually weak or lethargic?', 'after_meal': 'Did this happen within two hours after eating?'},
+    'diarrhea': {'blood': 'Was there blood in the stool?', 'duration_hours': 'How many hours has the diarrhea been happening?'},
+    'vomiting': {'blood': 'Was there blood in the vomit?', 'color': 'What color was the vomit?'},
     'appetite': {'eating': 'Is your cat eating normally, less, or nothing?', 'duration_hours': 'How many hours has this been happening?'},
-    'litter': {'straining': 'Is your cat straining to urinate?', 'urine_output': 'Is urine output normal, little, or none?'},
+    'litter': {'urine_output': 'Is urine output normal, little, or none?', 'blood': 'Was there blood in the urine?'},
+    'stool': {'consistency': 'Was the stool normal, hard, or soft?', 'blood': 'Was there blood in the stool?'},
+    'coughing': {'duration_hours': 'How many hours has the coughing been happening?'},
+    'sneezing': {'duration_hours': 'How many hours has the sneezing been happening?'},
+    'limping': {'duration_hours': 'How many hours has the limping been happening?'},
     'energy': {'level': 'Is energy normal, reduced, or severely reduced?'},
     'food_change': {'food': 'What food did your cat switch to?', 'previous_food': 'What food was your cat eating before the change?'},
     'weight': {'weight_kg': 'What is the measured weight in kilograms?'},
@@ -25,8 +30,15 @@ QUESTIONS = {
 
 
 def follow_up(event, *, species="cat"):
-    return [{'field': field, 'question': question.replace('your cat', 'your dog') if species == 'dog' else question} for field, question in QUESTIONS.get(event['event_type'], {}).items()
-            if event.get('details', {}).get(field) is None]
+    details = event.get('details', {})
+    event_type = event['event_type']
+    questions = QUESTIONS.get(event_type, {})
+    if event_type == 'litter' and details.get('urine_output') in ('little', 'none'):
+        questions = {**questions, 'straining': 'Did your pet strain while trying to urinate?'}
+    return [
+        {'field': field, 'question': question.replace('your cat', 'your dog') if species == 'dog' else question}
+        for field, question in questions.items() if details.get(field) is None
+    ]
 
 
 def weight_measurements(events, now, days):

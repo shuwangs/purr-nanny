@@ -46,7 +46,7 @@ def test_agent_real_mcp_followup_replay_and_isolation(tmp_path):
     gateway = MCPGateway('http://localhost:8000/mcp/',client_factory)
     store = Conversations(tmp_path/'chat')
     model = Scripted([call('log_health_event',cat_id=cat,event_type='vomiting',details={}),
-                      call('log_health_event',event_type='vomiting',continue_event=True,details={'blood':True,'lethargy':False,'after_meal':False},detail_evidence={'blood':'blood','lethargy':'no weakness','after_meal':'not after eating'}),
+                      call('log_health_event',event_type='vomiting',continue_event=True,details={'blood':True,'lethargy':False,'after_meal':False,'color':'red'},detail_evidence={'blood':'blood','lethargy':'no weakness','after_meal':'not after eating','color':'red'}),
                       ModelReply(text='The observation is recorded.'),call('get_today',cat_id=cat),ModelReply(text='Today has one observation.')])
     agent = Agent(store,model,gateway)
     async def exercise():
@@ -60,7 +60,7 @@ def test_agent_real_mcp_followup_replay_and_isolation(tmp_path):
             assert await agent.chat(PRINCIPAL,TOKEN,session,'record-message','Mochi threw up',cat) == first
             assert model.calls == 1
             restarted = Agent(Conversations(tmp_path/'chat'),model,gateway)
-            second = await restarted.chat(PRINCIPAL,TOKEN,session,'answer-message','There was blood, no weakness, not after eating')
+            second = await restarted.chat(PRINCIPAL,TOKEN,session,'answer-message','The vomit was red, with blood, no weakness, not after eating')
             assert second['tool_results'][0]['structuredContent']['event_id'] == first['pending_follow_up']['event_id']
             assert second['reply'].startswith('Vomiting with blood')
             assert second['pending_follow_up'] is None
@@ -175,15 +175,15 @@ def test_provider_failure_preserves_warning_and_resumes_without_rewriting(tmp_pa
             if name.startswith('log_'): self.writes+=1
             return dict(name=name,is_error=False,structuredContent=backend.execute(name,args,PRINCIPAL,NOW))
     gateway=Gateway()
-    model=Scripted([call('log_health_event',cat_id=cat,event_type='vomiting',details={'blood':True,'lethargy':False,'after_meal':False},detail_evidence={'blood':'blood','lethargy':'no weakness','after_meal':'not after eating'}),ModelUnavailable('Provider unavailable'),ModelReply(text='The record is saved.')])
+    model=Scripted([call('log_health_event',cat_id=cat,event_type='vomiting',details={'blood':True,'lethargy':False,'after_meal':False,'color':'red'},detail_evidence={'blood':'blood','lethargy':'no weakness','after_meal':'not after eating','color':'Red'}),ModelUnavailable('Provider unavailable'),ModelReply(text='The record is saved.')])
     store=Conversations(tmp_path/'chat')
     session=store.create('home')
     async def exercise():
-        failed=await Agent(store,model,gateway).chat(PRINCIPAL,TOKEN,session,'warning-message','Blood in vomit, blood, no weakness, not after eating',cat)
+        failed=await Agent(store,model,gateway).chat(PRINCIPAL,TOKEN,session,'warning-message','Red vomit with blood, no weakness, not after eating',cat)
         assert failed['status']=='retry_required'
         assert failed['reply'].startswith('Vomiting with blood')
         assert failed['tool_results'][0]['structuredContent']['logged']
-        resumed=await Agent(Conversations(tmp_path/'chat'),model,gateway).chat(PRINCIPAL,TOKEN,session,'warning-message','Blood in vomit, blood, no weakness, not after eating',cat)
+        resumed=await Agent(Conversations(tmp_path/'chat'),model,gateway).chat(PRINCIPAL,TOKEN,session,'warning-message','Red vomit with blood, no weakness, not after eating',cat)
         assert resumed['status']=='ready'
         assert resumed['reply'].startswith('Vomiting with blood')
         assert gateway.writes==1
@@ -348,17 +348,17 @@ def test_qa_batch_followups_survive_restart_and_completion(tmp_path):
     calls = [dict(id='vomit',name='log_health_event',arguments=dict(cat_id=cats[0],event_type='vomiting',details={})),
              dict(id='litter',name='log_health_event',arguments=dict(cat_id=cats[0],event_type='litter',details={}))]
     model = Scripted([ModelReply(calls=calls),call('log_health_event',event_type='vomiting',continue_event=True,
-        details={'blood':False,'lethargy':False,'after_meal':False},detail_evidence={'blood':'no blood','lethargy':'no weakness','after_meal':'not after eating'}),
-        call('log_health_event',event_type='litter',continue_event=True,details={'straining':False,'urine_output':'normal'},detail_evidence={'straining':'not straining','urine_output':'normal urine'}),ModelReply(text='Saved.')])
+        details={'blood':False,'lethargy':False,'after_meal':False,'color':'yellow'},detail_evidence={'blood':'no blood','lethargy':'no weakness','after_meal':'not after eating','color':'Yellow'}),
+        call('log_health_event',event_type='litter',continue_event=True,details={'straining':False,'urine_output':'normal','blood':False},detail_evidence={'straining':'not straining','urine_output':'normal urine','blood':'no blood'}),ModelReply(text='Saved.')])
     async def exercise():
         session = store.create('home')
         first = await Agent(store,model,gateway).chat(PRINCIPAL,TOKEN,session,'batch-observations','vomiting and litter observation',cats[0])
         assert [entry['event_type'] for entry in first['pending_follow_ups']]==['vomiting','litter']
         reopened = Conversations(tmp_path/'chat')
         assert len(reopened.get('home',session)['pending_follow_ups'])==2
-        second = await Agent(reopened,model,gateway).chat(PRINCIPAL,TOKEN,session,'vomit-answer','no blood, no weakness, not after eating',cats[0])
+        second = await Agent(reopened,model,gateway).chat(PRINCIPAL,TOKEN,session,'vomit-answer','Yellow vomit, no blood, no weakness, not after eating',cats[0])
         assert second['pending_follow_up']['event_type']=='litter'
-        third = await Agent(Conversations(tmp_path/'chat'),model,gateway).chat(PRINCIPAL,TOKEN,session,'litter-answer','not straining, normal urine',cats[0])
+        third = await Agent(Conversations(tmp_path/'chat'),model,gateway).chat(PRINCIPAL,TOKEN,session,'litter-answer','not straining, normal urine, no blood',cats[0])
         assert not third['pending_follow_ups']
         assert len(backend.repository.list_events('home',cats[0]))==2
     anyio.run(exercise)
@@ -498,11 +498,12 @@ def test_demo_short_yes_no_answers_only_active_question(tmp_path):
         event=no['tool_results'][0]['structuredContent']['event']
         assert event['event_id']==event_id and event['details']['blood'] is False
         assert event['details'].get('lethargy') is None and event['details'].get('after_meal') is None
-        assert no['pending_follow_up']['questions'][0]['field']=='lethargy'
-        yes=await Agent(Conversations(tmp_path/'chat'),DemoModel(),gateway,clock=lambda:NOW).chat(PRINCIPAL,TOKEN,session,'short-yes','yes',cats[0],recorded_by='Alex')
-        assert yes['tool_results'][0]['structuredContent']['event']['details']['lethargy'] is True
-        assert yes['pending_follow_up']['questions'][0]['field']=='after_meal'
-        assert yes['tool_results'][0]['structuredContent']['red_flags']
+        assert no['pending_follow_up']['questions'][0]['field'] == 'color'
+        yellow = await Agent(Conversations(tmp_path/'chat'), DemoModel(), gateway, clock=lambda:NOW).chat(
+            PRINCIPAL, TOKEN, session, 'short-yellow', 'yellow', cats[0], recorded_by='Alex',
+        )
+        assert yellow['tool_results'][0]['structuredContent']['event']['details']['color'] == 'yellow'
+        assert yellow['pending_follow_up'] is None
         assert len(backend.repository.list_events('home',cats[0]))==1
     anyio.run(exercise)
 
@@ -610,7 +611,7 @@ def test_add_pet_form_through_authenticated_mcp(tmp_path):
                 assert result['logged'] and result['event']['details']['blood'] is True
                 assert result['analysis_status'] == 'unavailable'
                 assert not result['red_flags']
-                assert 'your dog' in result['follow_up'][0]['question']
+                assert result['follow_up'][0]['question'] == 'What color was the vomit?'
                 assert 'available for cats only' in reply['reply']
 
                 today = await client.post('/api/chat', json=dict(
@@ -669,3 +670,89 @@ def test_today_clock_uses_household_timezone():
     from server.agents.care_agent import observation_time
     assert observation_time('today at 10am', 'I feed Coco today at 10am', NOW,
                             'America/Chicago') == '2026-10-12T10:00:00-05:00'
+
+
+@pytest.mark.parametrize("text", ["coco has diarrhea", "coco has diarrahea", "Coco has diarrahea today", "Coco has diarrhoea today", "Coco 今天腹泻"])
+def test_demo_records_diarrhea_and_accepts_follow_up(tmp_path, text):
+    from server.adapters.models.demo import DemoModel
+
+    backend, _, store, gateway = qa_agent(tmp_path)
+    pet = backend.execute("add_cat", {"name": "Coco", "species": "dog"}, PRINCIPAL, NOW)["cat"]
+
+    async def exercise():
+        session = store.create("home")
+        agent = Agent(store, DemoModel(), gateway, clock=lambda: NOW)
+        result = await agent.chat(PRINCIPAL, TOKEN, session, "coco-diarrhea", text, pet["cat_id"])
+        saved = result["tool_results"][0]["structuredContent"]
+        assert saved["logged"]
+        assert saved["event"]["event_type"] == "diarrhea"
+        assert result["pending_follow_up"]["questions"][0]["question"] == "Was there blood in the stool?"
+        updated = await agent.chat(PRINCIPAL, TOKEN, session, "coco-follow-up", "no blood", pet["cat_id"])
+        assert updated["tool_results"][0]["structuredContent"]["event_id"] == saved["event_id"]
+        assert backend.repository.list_events("home", pet["cat_id"])[0]["details"]["blood"] is False
+
+    anyio.run(exercise)
+
+
+@pytest.mark.parametrize(
+    "message, event_type, details",
+    [
+        ("Coco peed normally today", "litter", {"urine_output": "normal"}),
+        ("Coco can't pee", "litter", {"urine_output": "none"}),
+        ("Coco 尿量少", "litter", {"urine_output": "little"}),
+        ("Coco had hard stool", "stool", {"consistency": "hard"}),
+        ("Coco 今天大便正常", "stool", {"consistency": "normal"}),
+        ("Coco has been coughing for 2 hours", "coughing", {"duration_hours": 2}),
+        ("Coco 打喷嚏", "sneezing", {}),
+        ("Coco is limping", "limping", {}),
+        ("Coco drank 30 ml of water", "water", {"amount": "30 ml"}),
+    ],
+)
+def test_demo_records_health_and_food_observations(tmp_path, message, event_type, details):
+    from server.adapters.models.demo import DemoModel
+
+    backend, _, store, gateway = qa_agent(tmp_path)
+    pet = backend.execute("add_cat", {"name": "Coco", "species": "dog"}, PRINCIPAL, NOW)["cat"]
+
+    async def exercise():
+        agent = Agent(store, DemoModel(), gateway, clock=lambda: NOW)
+        session = store.create("home")
+        result = await agent.chat(PRINCIPAL, TOKEN, session, "coco-observation", message, pet["cat_id"])
+        saved = result["tool_results"][0]["structuredContent"]["event"]
+        assert saved["event_type"] == event_type
+        assert saved["details"] == details
+        checked = await agent.chat(
+            PRINCIPAL, TOKEN, session, "coco-bowel-query", "Did Coco poop today?", pet["cat_id"]
+        )
+        assert checked["tool_results"][0]["name"] == "get_today"
+        assert len(backend.repository.list_events("home", pet["cat_id"])) == 1
+    anyio.run(exercise)
+
+
+def test_health_follow_up_limit_survives_restart_and_unknown_answers(tmp_path):
+    from server.adapters.models.demo import DemoModel
+
+    backend, cats, store, gateway = qa_agent(tmp_path)
+
+    async def exercise():
+        session = store.create('home')
+        agent = Agent(store, DemoModel(), gateway, clock=lambda: NOW)
+        first = await agent.chat(PRINCIPAL, TOKEN, session, 'round-limit-first', 'Mochi vomited', cats[0])
+        assert first['reply'].count('?') == 1
+        assert first['pending_follow_up']['asked'] == 1
+
+        restarted = Agent(Conversations(tmp_path / 'chat'), DemoModel(), gateway, clock=lambda: NOW)
+        second = await restarted.chat(PRINCIPAL, TOKEN, session, 'round-limit-second', 'not sure')
+        assert second['reply'].count('?') == 1
+        assert second['pending_follow_up']['asked'] == 2
+        replay = await restarted.chat(PRINCIPAL, TOKEN, session, 'round-limit-second', 'not sure')
+        assert replay == second
+
+        third = await restarted.chat(PRINCIPAL, TOKEN, session, 'round-limit-third', 'still not sure')
+        assert third['pending_follow_up'] is None
+        assert 'Was there blood' not in third['reply']
+        assert 'What color' not in third['reply']
+        events = backend.repository.list_events('home', cats[0])
+        assert len(events) == 1 and events[0]['details'] == {}
+
+    anyio.run(exercise)

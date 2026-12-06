@@ -4,7 +4,10 @@ import {
   todayPrompt,
   vetPrompt,
 } from './components/Conversation';
+import { CareReportDialog } from './components/CareReportDialog';
+import type { Card } from './types/care';
 import { LoginDialog } from './components/LoginDialog';
+import { ObservationPhotoDialog } from './components/ObservationPhotoDialog';
 import { PetDialog } from './components/PetDialog';
 import { Sidebar } from './components/Sidebar';
 import { useChat } from './hooks/useChat';
@@ -12,6 +15,12 @@ import { useChat } from './hooks/useChat';
 export default function App() {
   const chat = useChat();
   const [petOpen, setPetOpen] = useState(false);
+
+  const [report, setReport] = useState<Card>();
+  async function openReport(prompt: string) {
+    const card = await chat.send(prompt);
+    if (card && !card.result.error) setReport(card);
+  }
 
   return (
     <>
@@ -27,6 +36,20 @@ export default function App() {
         pending={chat.pendingPet}
         onSave={chat.savePet}
       />
+      {chat.observationPhoto && !chat.loginOpen && (
+        <ObservationPhotoDialog
+          key={chat.observationPhoto.eventId}
+          observation={chat.observationPhoto}
+          onDismiss={chat.dismissObservationPhoto}
+        />
+      )}
+      {report && !chat.loginOpen && (
+        <CareReportDialog
+          card={report}
+          emailEnabled={chat.reportEmailEnabled}
+          onClose={() => setReport(undefined)}
+        />
+      )}
       <div className="workspace">
         <Sidebar
           cats={chat.cats}
@@ -42,8 +65,8 @@ export default function App() {
           canAddPet={chat.canAddPet}
           canReset={!chat.busy && !chat.pendingPet}
           onAddPet={() => setPetOpen(true)}
-          onToday={() => void chat.send(todayPrompt)}
-          onVet={() => void chat.send(vetPrompt)}
+          onToday={() => void openReport(todayPrompt)}
+          onVet={() => void openReport(vetPrompt)}
           onReset={() => chat.resetConversation()}
         />
         <main>
@@ -59,7 +82,9 @@ export default function App() {
           <Conversation
             messages={chat.messages}
             disabled={chat.disabled}
-            onSend={chat.send}
+            onSend={openReport}
+            onAddPhoto={chat.openObservationPhoto}
+            onSkipPhoto={chat.skipObservationPhoto}
           />
           <div className="composer-area">
             <p id="request-status" className="request-status" role="status">
@@ -104,7 +129,7 @@ export default function App() {
                 rows={2}
                 maxLength={4000}
                 disabled={chat.disabled}
-                placeholder="Tell me what happened, or ask about today’s care…"
+                placeholder="Tell me what your pet ate, drank, or how they’re feeling…"
                 value={chat.draft}
                 onChange={(event) => chat.setDraft(event.target.value)}
                 onKeyDown={(event) => {

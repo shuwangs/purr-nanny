@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { SourceTextModule } = require('node:vm');
 
 const { JSDOM } = require('jsdom');
 
@@ -29,6 +30,17 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
   let authorized = false;
   let chatAttempts = 0;
   let petAttempts = 0;
+  let downloadName;
+  let downloadedBlob;
+  window.URL.createObjectURL = (blob) => {
+    downloadedBlob = blob;
+    return 'blob:mock';
+  };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function () {
+    downloadName = this.download;
+  };
+
 
   const reply = {
     reply: '<img src=x onerror=alert(1)>',
@@ -38,6 +50,7 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
         tool: 'get_today',
         structuredContent: {
           schema_version: '1.0',
+          events: [{ event_id: 'vomit-photo', event_type: 'vomiting' }],
           red_flags: [
             {
               rule_id: 'urgent',
@@ -61,13 +74,23 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
     ],
   };
   window.fetch = async (url, options) => {
-    const body = options.body && JSON.parse(options.body);
+    const body =
+      typeof options.body === 'string'
+        ? JSON.parse(options.body)
+        : options.body;
     fetches.push({ url, body, options });
     const response = (data, status = 200) => ({
       ok: status === 200,
       status,
       json: async () => data,
     });
+    if (url === '/api/observations/vomit-photo/photo') {
+      return {
+        ok: true,
+        headers: { get: () => 'image/jpeg' },
+        blob: async () => new window.Blob(['fixture'], { type: 'image/jpeg' }),
+      };
+    }
     if (url === '/api/chat/login') {
       authorized = true;
       return response({ authenticated: true });
@@ -78,6 +101,7 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
             cats: [{ cat_id: 'miso', name: 'Miso' }],
             recorders: ['Shu', 'Alex'],
             mode_label: 'Local test',
+            report_email_enabled: true,
           })
         : response({ error: 'unauthorized' }, 401);
     }
@@ -85,6 +109,44 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
       chatAttempts++;
       if (chatAttempts === 1) throw new Error('Network response lost');
       if (!authorized) return response({ error: 'unauthorized' }, 401);
+      if (
+        body.message === 'Luna has diarrhea' ||
+        body.message === 'Adding symptom details'
+      ) {
+        return response({
+          ...reply,
+          conversation_id: 'symptom-session',
+          results: [
+            {
+              tool: 'log_health_event',
+              structuredContent: {
+                logged: true,
+                event: { event_id: 'diarrhea-event', event_type: 'diarrhea' },
+                red_flags: [
+                  {
+                    rule_id: 'test',
+                    level: 'urgent',
+                    recommended_wording: 'Review this with a veterinarian.',
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      if (/veterinary summary/i.test(body.message)) {
+        return response({
+          ...reply,
+          results: [{
+            tool: 'get_vet_summary',
+            structuredContent: {
+              schema_version: '1.0',
+              cat: { cat_id: 'new-pet', name: 'Luna' },
+              timeline: [],
+            },
+          }],
+        });
+      }
       return response(reply);
     }
     if (url === '/api/pets') {
@@ -99,6 +161,14 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
         },
       });
     }
+    if (
+      url ===
+      '/api/chat/sessions/symptom-session/observations/diarrhea-event/photo'
+    ) {
+      return response({ saved: true });
+    }
+    if (url === '/api/pets/new-pet/report/email')
+      return response({ status: 'accepted' });
     throw new Error(`Unexpected URL: ${url}`);
   };
 
@@ -130,12 +200,28 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
       .querySelector('script[type="module"]')
       .getAttribute('src');
     assert.match(bundle, /^\/chat-assets\/assets\//);
-    window.eval(
-      fs.readFileSync(
-        path.join(dist, bundle.replace('/chat-assets/', '')),
-        'utf8',
-      ),
-    );
+    const modules = new Map();
+    function loadModule(file) {
+      if (modules.has(file)) return modules.get(file);
+      const module = new SourceTextModule(fs.readFileSync(file, 'utf8'), {
+        context: dom.getInternalVMContext(),
+        identifier: file,
+        async importModuleDynamically(specifier, owner) {
+          const imported = resolve(specifier, owner);
+          if (imported.status === 'unlinked') await imported.link(resolve);
+          if (imported.status === 'linked') await imported.evaluate();
+          return imported;
+        },
+      });
+      modules.set(file, module);
+      return module;
+    }
+    function resolve(specifier, owner) {
+      return loadModule(path.resolve(path.dirname(owner.identifier), specifier));
+    }
+    const entry = loadModule(path.join(dist, bundle.replace('/chat-assets/', '')));
+    await entry.link(resolve);
+    await entry.evaluate();
 
     await until(() => byId('login-dialog')?.open);
     byId('login-password').value = 'synthetic-chat-password-for-test';
@@ -205,6 +291,10 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
     emit(frame.contentWindow, { method: 'ui/notifications/initialized' });
     assert.equal(sent[2].method, 'ui/notifications/tool-result');
     assert.equal(sent[2].params.structuredContent.schema_version, '1.0');
+    await until(() => sent.some(({ method }) => method === 'purr-nanny/observation-photo'));
+    const cardPhoto = sent.find(({ method }) => method === 'purr-nanny/observation-photo');
+    assert.equal(cardPhoto.params.eventId, 'vomit-photo');
+    assert.match(cardPhoto.params.source, /^data:image\/jpeg;base64,/);
     emit(frame.contentWindow, {
       method: 'ui/notifications/size-changed',
       params: { height: 999999 },
@@ -233,6 +323,19 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
     byId('today-shortcut').click();
     await until(() => document.querySelector('.message.assistant'));
     assert.equal(requests('/api/chat').at(-1).conversation_id, undefined);
+    const reportDialog = () => document.querySelector('.care-report-dialog');
+    const closeReport = () => [...reportDialog().querySelectorAll('button')]
+      .find((button) => button.textContent === 'Close').click();
+    await until(() => reportDialog()?.open);
+    assert.equal(reportDialog().querySelector('iframe').title, 'Today’s care');
+    assert.match(reportDialog().textContent, /Download PDF/);
+    const downloadPdf = () => [...reportDialog().querySelectorAll('button')]
+      .find((button) => button.textContent === 'Download PDF').click();
+    downloadPdf();
+    await until(() => downloadName === 'todays-care.pdf');
+    assert.equal(downloadedBlob.type, 'application/pdf');
+    closeReport();
+    await until(() => !reportDialog());
 
     byId('add-pet').click();
     await until(() => byId('pet-dialog').open);
@@ -280,6 +383,96 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
     );
     assert.match(byId('request-status').textContent, /Luna was added/);
     assert.equal(byId('send-message').disabled, false);
+    assert.equal(document.querySelector('.sidebar input[type=file]'), null);
+    const photo = new window.File(['test image'], 'luna.jpg', {
+      type: 'image/jpeg',
+    });
+    assert.equal(document.querySelector('.sidebar .pet-files'), null);
+    byId('vet-shortcut').click();
+    await until(() => reportDialog()?.open);
+    assert.equal(reportDialog().querySelector('iframe').title, 'Veterinary summary');
+    downloadPdf();
+    await until(() => downloadName === 'vet-summary.pdf');
+    const signature = await new Promise((resolve, reject) => {
+      const reader = new window.FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsText(downloadedBlob.slice(0, 8));
+    });
+    assert.match(signature, /^%PDF-/);
+    assert.match(reportDialog().textContent, /Download PDF/);
+    const period = byId('vet-report-days');
+    period.value = '7';
+    period.dispatchEvent(new window.Event('change', { bubbles: true }));
+    const report = document.querySelector(
+      '[aria-label="Veterinary report for Luna"]',
+    );
+    const recipient = byId('vet-report-email');
+    Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    ).set.call(recipient, 'vet@example.test');
+    recipient.dispatchEvent(new window.Event('input', { bubbles: true }));
+    report
+      .querySelector('form')
+      .dispatchEvent(
+        new window.Event('submit', { bubbles: true, cancelable: true }),
+      );
+    await until(() =>
+      report.textContent.includes('The mail server accepted the report.'),
+    );
+    assert.deepEqual(requests('/api/pets/new-pet/report/email'), [
+      { days: 7, recipient: 'vet@example.test' },
+    ]);
+
+    closeReport();
+    await until(() => !reportDialog());
+    typeMessage('Luna has diarrhea');
+    submit('chat-form');
+    const dialog = () => byId('observation-photo-dialog');
+    await until(() =>
+      document.querySelector('.observation-photo-offer button'),
+    );
+    const offer = document.querySelector(
+      '.message.assistant:last-child .observation-photo-offer',
+    );
+    assert.match(
+      offer.textContent,
+      /Do you want to add a photo to this observation/,
+    );
+    assert.equal(dialog(), null);
+    offer.querySelector('button').click();
+    await until(() => dialog()?.open);
+    assert.match(
+      dialog().querySelector('[role="alert"]').textContent,
+      /Review this with a veterinarian/,
+    );
+    const observationInput = byId('observation-photo-file');
+    Object.defineProperty(observationInput, 'files', { value: [photo] });
+    observationInput.dispatchEvent(
+      new window.Event('change', { bubbles: true }),
+    );
+    const observationUpload = dialog().querySelector(
+      '[aria-label="Observation photo"]',
+    );
+    await until(() => observationUpload.querySelector('button'));
+    observationUpload.querySelector('button').click();
+    await until(() => observationUpload.textContent.includes('Photo saved.'));
+    const attachment = fetches.find(({ url }) =>
+      url.includes('/observations/diarrhea-event/photo'),
+    );
+    assert.equal(attachment.options.method, 'PUT');
+    assert.equal(attachment.body, photo);
+    dialog().querySelector('.pet-form-actions button').click();
+    await until(() => !dialog());
+    offer.querySelectorAll('button')[1].click();
+    await until(() => !document.querySelector('.observation-photo-offer'));
+    typeMessage('Adding symptom details');
+    submit('chat-form');
+    await until(() => !byId('send-message').disabled);
+    assert.equal(dialog(), null);
+    assert.equal(document.querySelector('.observation-photo-offer'), null);
+
     assert.ok(
       fetches.every((entry) => entry.options.credentials === 'same-origin'),
     );

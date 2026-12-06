@@ -45,6 +45,20 @@ For natural-language AI, use one of the existing adapters:
 
 Restart the chat service after configuration changes. Exported shell variables override `.env`. Keys stay on the server; model inference sends conversation context and tool results to the selected provider and can incur charges. Live provider access is not established by mocked tests.
 
+## Pet photos and veterinary reports
+
+After saving a symptom observation such as vomiting, diarrhea, abnormal urination, hard stool, coughing, sneezing, or limping, chat asks
+whether you want to add a photo. Select **Yes, add a photo** to open the
+upload dialog or continue chatting. Any priority guidance appears above the
+upload control. The app accepts still JPEG, PNG, and WebP photos up to 5 MB.
+
+Under **Veterinary report**, choose 7, 30, or 90 days and select **Download
+report** to save a printable HTML file. To enable **Send report**, set
+`CAT_NANNY_SMTP_HOST` and `CAT_NANNY_SMTP_FROM` in `.env`, then restart the
+chat service. The mail server must support implicit TLS. The default port is
+465. Use the SMTP settings in `.env.example` to override the port or supply
+credentials as needed.
+
 ## Code map
 
 The [chat service](server/routers/chat/app.py) starts on port 8001 and serves the browser.

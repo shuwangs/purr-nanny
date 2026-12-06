@@ -11,6 +11,7 @@ export function CareCard({ card }: { card: Card }) {
     const element = frame.current;
     if (!element) return;
     const iframe = element;
+    const photoRequests = new AbortController();
     let initializing = false;
     let initialized = false;
     const timer = window.setTimeout(() => {
@@ -19,6 +20,33 @@ export function CareCard({ card }: { card: Card }) {
           'The care card could not load. The chat response remains available; try the view again.',
         );
     }, 15_000);
+
+    async function sendPhotos(send: (data: object) => void) {
+      const events = card.result.timeline ?? card.result.events ?? [];
+      for (const { event_id: eventId } of events) {
+        if (photoRequests.signal.aborted) return;
+        try {
+          const response = await fetch(
+            `/api/observations/${encodeURIComponent(eventId)}/photo`,
+            { credentials: 'same-origin', signal: photoRequests.signal },
+          );
+          if (!response.ok || response.headers.get('content-type') !== 'image/jpeg') continue;
+          const blob = await response.blob();
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (!photoRequests.signal.aborted && typeof reader.result === 'string') {
+              send({
+                method: 'purr-nanny/observation-photo',
+                params: { eventId, source: reader.result },
+              });
+            }
+          };
+          reader.readAsDataURL(blob);
+        } catch {
+          // Records remain readable if a photo cannot be fetched.
+        }
+      }
+    }
 
     function onMessage(event: MessageEvent) {
       const target = iframe.contentWindow;
@@ -54,6 +82,7 @@ export function CareCard({ card }: { card: Card }) {
           method: 'ui/notifications/tool-result',
           params: { structuredContent: card.result },
         });
+        void sendPhotos(send);
       } else if (
         initialized &&
         msg.method === 'ui/notifications/size-changed'
@@ -69,6 +98,7 @@ export function CareCard({ card }: { card: Card }) {
     window.addEventListener('message', onMessage);
     iframe.src = view.path;
     return () => {
+      photoRequests.abort();
       window.clearTimeout(timer);
       window.removeEventListener('message', onMessage);
     };

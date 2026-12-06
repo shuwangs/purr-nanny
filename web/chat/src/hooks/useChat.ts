@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, jsonRequest } from '../lib/api';
 import { isChatReply, presentReply } from '../lib/reply';
-import type { Card } from '../types/care';
+import type { Card, ObservationPhotoPrompt } from '../types/care';
 import type { ChatReply, ChatRequest, Message } from '../types/chat';
 import type { PetProfile, PetRequest } from '../types/pet';
 import type { Session } from '../types/session';
@@ -18,10 +18,14 @@ export function useChat() {
   const [recorder, setRecorder] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [preview, setPreview] = useState<{ card: Card; version: number }>();
+  const [observationPhoto, setObservationPhoto] =
+    useState<ObservationPhotoPrompt>();
+  const promptedEvents = useRef(new Set<string>());
   const [draft, setDraft] = useState('');
   const [connection, setConnection] = useState<
     'Connecting…' | 'Ready' | 'Offline'
   >('Connecting…');
+  const [reportEmailEnabled, setReportEmailEnabled] = useState(false);
   const [mode, setMode] = useState('Local chat preview');
   const [status, setStatus] = useState('');
   const [retryVisible, setRetryVisible] = useState(false);
@@ -72,6 +76,7 @@ export function useChat() {
         setRecorder((name) => (names.includes(name) ? name : ''));
       }
       updateCats(data.cats);
+      setReportEmailEnabled(data.report_email_enabled === true);
       conversation.current =
         pending.current?.conversation_id ??
         conversation.current ??
@@ -111,7 +116,6 @@ export function useChat() {
   function receiveReply(data: ChatReply) {
     if (data.conversation_id) conversation.current = data.conversation_id;
     const reply = presentReply(data);
-    setMessages((previous) => [...previous, reply.message]);
     if (reply.card) {
       const card = reply.card;
       setPreview((previous) => ({
@@ -139,6 +143,44 @@ export function useChat() {
       }
     }
     if (Array.isArray(data.cats)) updateCats(data.cats);
+    const conversationId = data.conversation_id;
+    let photoOffer: ObservationPhotoPrompt | undefined;
+    if (conversationId) {
+      for (const item of data.results) {
+        const result = item.structuredContent;
+        const event = result?.event;
+        if (
+          item.tool !== 'log_health_event' ||
+          item.is_error ||
+          !result?.logged ||
+          !event?.event_id ||
+          ![
+            'vomiting',
+            'diarrhea',
+            'litter',
+            'stool',
+            'coughing',
+            'sneezing',
+            'limping',
+            'appetite',
+            'energy',
+          ].includes(event.event_type) ||
+          promptedEvents.current.has(event.event_id)
+        )
+          continue;
+        promptedEvents.current.add(event.event_id);
+        photoOffer = {
+          conversationId,
+          eventId: event.event_id,
+          eventType: event.event_type,
+          warnings:
+            result.red_flags?.map((flag) => flag.recommended_wording) ?? [],
+        };
+        break;
+      }
+    }
+    setMessages((previous) => [...previous, { ...reply.message, photoOffer }]);
+    return reply.card;
   }
 
   async function send(text: string, retry = false) {
@@ -165,10 +207,11 @@ export function useChat() {
       const data = await jsonRequest<ChatReply>('/api/chat', request);
       if (!isChatReply(data))
         throw new Error('The service response is incomplete.');
-      receiveReply(data);
+      const card = receiveReply(data);
       pending.current = undefined;
       focusComposer.current = true;
       setStatus('');
+      return card;
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.requiresLogin) requireLogin();
@@ -192,6 +235,7 @@ export function useChat() {
   ) {
     conversation.current = undefined;
     pending.current = undefined;
+    setObservationPhoto(undefined);
     setMessages([]);
     setPreview(undefined);
     setDraft('');
@@ -270,6 +314,19 @@ export function useChat() {
     input,
     connection,
     mode,
+    reportEmailEnabled,
+    observationPhoto,
+    openObservationPhoto: setObservationPhoto,
+    skipObservationPhoto: (eventId: string) =>
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.role === 'assistant' &&
+          message.photoOffer?.eventId === eventId
+            ? { ...message, photoOffer: undefined }
+            : message,
+        ),
+      ),
+    dismissObservationPhoto: () => setObservationPhoto(undefined),
     status,
     retryVisible,
     busy,

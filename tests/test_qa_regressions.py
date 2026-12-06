@@ -120,7 +120,7 @@ def test_schema_and_explicit_unknown_preserved():
     schema = MODELS['log_health_event'].model_json_schema()
     vomiting = next(part['then']['properties']['details'] for part in schema['allOf'] if part['if']['properties']['event_type']['const'] == 'vomiting')
     assert vomiting['additionalProperties'] is False
-    assert set(vomiting['properties']) == {'blood', 'lethargy', 'after_meal'}
+    assert set(vomiting['properties']) == {'blood', 'lethargy', 'after_meal', 'color'}
     args = MODELS['log_health_event'].model_validate(dict(cat_id='cat', idempotency_key='event-key', event_type='vomiting', details={'blood': None}))
     assert args.model_dump(exclude_none=True)['details'] == {'blood': None}
 

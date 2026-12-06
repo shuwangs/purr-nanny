@@ -1,4 +1,4 @@
-import type { CareResult, Question } from './care';
+import type { CareResult, ObservationPhotoPrompt, Question } from './care';
 import type { PetProfile } from './pet';
 
 export interface ChatRequest {
@@ -23,4 +23,10 @@ export interface ChatReply {
 
 export type Message =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; signals: string[]; notes: string[] };
+  | {
+      role: 'assistant';
+      text: string;
+      signals: string[];
+      notes: string[];
+      photoOffer?: ObservationPhotoPrompt;
+    };

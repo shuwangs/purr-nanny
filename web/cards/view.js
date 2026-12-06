@@ -27,7 +27,7 @@
     not_eating_24h: 'Prolonged loss of appetite'
   };
   const patternNames = {frequency:'Recorded frequency', vomiting_after_meal:'Vomiting after meals', weight_trend:'Weight change', food_change_comparison:'Food change comparison'};
-  const eventNames = {vomiting:'Vomiting', appetite:'Appetite', litter:'Litter box observation', energy:'Energy', weight:'Weight', feeding:'Feeding', water:'Water', litter_cleaning:'Litter cleaning', medication:'Medication', food_change:'Food change'};
+  const eventNames = {vomiting:'Vomiting', diarrhea:'Diarrhea', appetite:'Appetite', litter:'Urination', stool:'Bowel movement', coughing:'Coughing', sneezing:'Sneezing', limping:'Limping', energy:'Energy', weight:'Weight', feeding:'Feeding', water:'Water', litter_cleaning:'Litter cleaning', medication:'Medication', food_change:'Food change'};
   function displayZone(data) {
     const candidate = data.display_timezone || data.window?.timezone;
     try { if (candidate) { new Intl.DateTimeFormat('en-US', {timeZone:candidate}).format(); return candidate; } } catch (_) {}
@@ -42,7 +42,9 @@
   function windowText(value, zone) {
     return `${dateText(value?.start, zone)} → ${dateText(value?.end, zone)}`;
   }
+  const eventCards = new Map();
   function render(data) {
+    eventCards.clear();
     root.replaceChildren();
     if (!data || data.schema_version !== '1.0') {
       root.append(node('p', 'Unable to display this result: unsupported or missing schema.', 'notice')); return;
@@ -120,6 +122,7 @@
       const dl = node('dl');
       for (const [key, value] of Object.entries(event.details || {})) dl.append(node('dt', (key === 'meal_id' ? 'Meal' : key.replaceAll('_', ' '))), node('dd', value === null ? 'Unknown' : key === 'meal_id' ? (data.cat?.meal_schedule || []).find(slot => slot.meal_id === value)?.label || 'Meal not specified' : readable(value)));
       card.append(dl, node('small', `Recorded: ${dateText(event.recorded_at, zone)}`)); timeline.append(card);
+      eventCards.set(event.event_id, card);
     }
     if (data.disclaimer) root.append(node('p', data.disclaimer, 'muted'));
     root.append(node('p', 'A factual care record for discussion with a veterinarian. This is not a diagnosis.', 'muted'));
@@ -138,6 +141,17 @@
       if (msg.id === 'cat-nanny-init' && msg.result) { initialized = true; send({method:'ui/notifications/initialized'}); reportSize(); }
       if (!initialized) return;
       if (msg.method === 'ui/notifications/tool-result') { render(msg.params?.structuredContent); reportSize(); }
+      if (msg.method === 'purr-nanny/observation-photo') {
+        const { eventId, source } = msg.params || {};
+        const card = eventCards.get(eventId);
+        if (card && typeof source === 'string' && /^data:image\/jpeg;base64,/.test(source)) {
+          const photo = node('img', undefined, 'observation-photo');
+          photo.alt = 'Photo attached to this observation';
+          photo.addEventListener('load', reportSize);
+          photo.src = source;
+          card.append(photo);
+        }
+      }
       if (msg.method === 'ui/notifications/tool-cancelled') { root.replaceChildren(node('p', 'Request cancelled. No result available.', 'notice')); }
       if (msg.method === 'ui/resource-teardown' && msg.id !== undefined) send({id:msg.id, result:{}});
       if (msg.method === 'ping' && msg.id !== undefined) send({id:msg.id, result:{}});

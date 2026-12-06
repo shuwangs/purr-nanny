@@ -31,6 +31,24 @@ class DemoModel:
         if not cat:
             return ModelReply(text='Choose a pet in the sidebar first.')
         lower = text.lower()
+        symptom_patterns = (
+            ('vomiting', r'吐|vomit|threw up'),
+            ('diarrhea', r'\bdiarr(?:hea|hoea|ahea)\b|loose stools?|腹泻|拉肚子|拉稀'),
+            ('litter', r'\b(?:pee(?:d|ing)?|urinat(?:e|ed|ing|ion)|urine)\b|尿尿|排尿|小便|尿不出来|没有尿|没尿|尿了|尿量|血尿|尿血'),
+            ('stool', r'\b(?:poop(?:ed|ing)?|stools?|bowel movement)\b|排便|大便|便便|拉屎|便血'),
+            ('coughing', r'\bcough(?:s|ed|ing)?\b|咳嗽|咳了'),
+            ('sneezing', r'\bsneez(?:e|es|ed|ing)\b|打喷嚏'),
+            ('limping', r'\blimp(?:s|ed|ing)?\b|跛行|一瘸一拐|瘸了'),
+            ('appetite', r'食欲|吃得少|不吃|\b(?:not eating|eating less|eating nothing|eating normally)\b'),
+            ('energy', r'\b(?:lethargic|lethargy|reduced energy|low energy)\b|精神不好|没精神|虚弱'),
+            ('weight', r'体重|weight|kg|公斤'),
+        )
+        health_type = next((kind for kind, pattern in symptom_patterns if re.search(pattern, lower)), None)
+        symptom_query = health_type and (
+            re.match(r'^(?:did|does|has|have|when|what|how (?:often|many))\b', lower.strip())
+            or lower.rstrip().endswith(('吗', '嗎', '么', '麼', '？', '?'))
+        )
+        water = bool(re.search(r'\bdrank water\b|\bdrank \d+(?:\.\d+)?\s*(?:ml|milliliters?)\b|喝了水|喝水了|喝了.*(?:毫升|水)', lower))
         feeding_words = r'喂了|喂食|\b(?:fed|feed|feeding)\b'
         feeding_query = bool(re.search(r'(?:\b(?:did|has|have|was|when|whether)\b.*\b(?:feed|fed|eaten|feeding)\b|喂过.*[吗没]|吃过.*[吗没])', lower))
         if re.search(feeding_words, lower) and not feeding_query and re.search(r"\b(?:will|going to|plan to|remind|should|don't|didn't|not|never)\b|打算|准备|提醒|没喂|没有喂", lower):
@@ -41,17 +59,37 @@ class DemoModel:
             name = 'get_vet_summary'
             match = re.search(r'(\d+)\s*(?:天|days?)', lower)
             args['days'] = int(match[1]) if match else 30
-        elif feeding_query or (not food_change and re.search(r'今天|today|喂过|吃过|喂药.*吗', lower) and not re.search(r'吐|vomit|threw up|吃得少|不吃|体重|weight|公斤|kg|喂了|喂食|\b(?:fed|feed|feeding)\b', lower)):
+        elif feeding_query or symptom_query or (
+            not (food_change or health_type or water or re.search(feeding_words, lower))
+            and re.search(r'今天|today|喂过|吃过|喂药.*吗', lower)
+        ):
             name = 'get_today'
         else:
             from server.agents.care_agent import BOOLEAN_PHRASES, ENUM_PHRASES, supported_detail
             pending = context.get('pending_follow_up')
-            event_type = 'food_change' if food_change else 'vomiting' if re.search(r'吐|vomit|threw up', lower) else 'appetite' if re.search(r'食欲|吃得少|不吃|eating', lower) else 'weight' if re.search(r'体重|weight|kg|公斤', lower) else 'feeding' if re.search(feeding_words,lower) else None
-            continuing = bool(pending and event_type is None)
+            event_type = (
+                'food_change' if food_change else health_type or
+                ('water' if water else 'feeding' if re.search(feeding_words, lower) else None)
+            )
+            if event_type in ('vomiting', 'diarrhea', 'coughing', 'sneezing', 'limping') and re.search(
+                r"\b(?:no|not|never|didn't|did not|hasn't|has not|isn't|is not)\s+(?:vomit|throw up|diarrh|cough|sneez|limp)|(?:没有|没)(?:吐|腹泻|咳嗽|打喷嚏|跛行)",
+                lower,
+            ):
+                return ModelReply(text='No symptom record was added. Tell me what you observed if you want to save a record.')
+            color_answer = pending and pending['questions'][0]['field'] == 'color' and re.fullmatch(
+                r'(?:clear|white|yellow|green|brown|red|pink|black|orange) vomit[.!]?',
+                lower.strip(),
+            )
+            continuing = bool(pending and (
+                color_answer or event_type is None or re.match(r'^(?:no blood|without blood|没有血|没血)', lower.strip()) or (
+                    event_type == pending['event_type']
+                    and re.match(r"^(?:no|without|little|normal|hard|soft|not straining|没有|没血|少量|尿量|软便|便便)", lower.strip())
+                )
+            ))
             if continuing:
                 event_type = pending['event_type']
             if not event_type:
-                return ModelReply(text='Local demo examples: today’s records, a veterinary summary for the last 30 days, my pet vomited, eating less, weight 3.9 kg, Alex fed 40 g of wet food, or my pet changed food. Answer follow-up questions with explicit phrases such as no blood, normal energy, after a meal, or 6 hours. This mode uses fixed rules and has no AI model.')
+                return ModelReply(text='Local demo examples: today’s records, a veterinary summary for the last 30 days, my pet vomited, peed normally, had hard stool, is coughing, is eating less, drank 30 ml of water, weighs 3.9 kg, or Alex fed 40 g of wet food. Answer follow-up questions with explicit phrases such as no blood, normal energy, after a meal, or 6 hours. This mode uses fixed rules and has no AI model.')
             from server.schemas.event_details import FIELDS
             details = {}
             for field in FIELDS[event_type]:
@@ -73,6 +111,10 @@ class DemoModel:
                     if len(foods)==1:
                         field = pending['questions'][0]['field'] if continuing and pending.get('questions') else 'food'
                         details[field] = foods[0]
+            if event_type == 'water':
+                amount = re.search(r'\d+(?:\.\d+)?\s*(?:ml|milliliters?|毫升)(?![a-z])', text, re.I)
+                if amount:
+                    details['amount'] = amount.group()
             if event_type=='feeding':
                 amount = re.search(r'\d+(?:\.\d+)?\s*(?:grams?|g|克)',text,re.I)
                 if amount:
@@ -80,7 +122,7 @@ class DemoModel:
                 foods = [food for food in ('wet food','dry food','湿粮','干粮','罐头') if food in lower]
                 if len(foods)==1:
                     details['food'] = foods[0]
-            name = 'log_care_event' if event_type in ('feeding','food_change') else 'log_health_event'
+            name = 'log_care_event' if event_type in ('feeding','water','food_change') else 'log_health_event'
             from server.agents.care_agent import supported_performer
             performers = [person for person in context.get('recorders',[]) if supported_performer(person,text,text,context.get('recorded_by'))]
             if len(performers)==1:

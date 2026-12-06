@@ -5,4 +5,5 @@ export interface Session {
   recorders?: string[];
   conversation_id?: string;
   mode_label?: string;
+  report_email_enabled?: boolean;
 }

@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from server.identity import identity
+from server.services.pet_photos import PHOTO_UPLOAD_LIMIT
 
 from .responses import error
 
@@ -69,7 +70,13 @@ class ChatAuth:
         if origin and origin != f'{request.url.scheme}://{request.url.netloc}':
             return await error('invalid_origin', 'Cross-origin chat requests are disabled', 403)(scope, receive, send)
         length = request.headers.get('content-length', '0')
-        if not length.isdigit() or int(length) > 32768:
+        path = scope['path']
+        photo_upload = (
+            scope['method'] == 'PUT' and path.endswith('/photo')
+            and path.startswith('/api/chat/sessions/')
+        )
+        limit = PHOTO_UPLOAD_LIMIT if photo_upload else 32768
+        if not length.isdigit() or int(length) > limit:
             return await error('request_too_large', 'Chat request is too large', 413)(scope, receive, send)
         if scope['path'] == '/api/chat/login':
             return await self.app(scope, receive, send)

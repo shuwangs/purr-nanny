@@ -2,13 +2,16 @@
   "name": "purr-nanny-chat",
   "private": true,
   "type": "module",
-  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=/chat-assets/",
-    "test": "npm run build && node --test tests/*.test.cjs"
+    "test": "npm run build && node --experimental-vm-modules --test tests/*.test.cjs"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

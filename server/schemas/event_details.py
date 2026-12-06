@@ -7,9 +7,17 @@ Positive = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 Nonnegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 Text = Annotated[StrictStr, Field(max_length=500)]
 FIELDS = {
-    'vomiting': dict(blood=StrictBool, lethargy=StrictBool, after_meal=StrictBool),
+    'diarrhea': dict(blood=StrictBool, duration_hours=Nonnegative),
+    'vomiting': dict(
+        blood=StrictBool, lethargy=StrictBool, after_meal=StrictBool,
+        color=Literal['clear', 'white', 'yellow', 'green', 'brown', 'red', 'pink', 'black', 'orange'],
+    ),
     'appetite': dict(eating=Literal['normal', 'less', 'nothing'], duration_hours=Nonnegative),
-    'litter': dict(straining=StrictBool, urine_output=Literal['normal', 'little', 'none']),
+    'litter': dict(straining=StrictBool, urine_output=Literal['normal', 'little', 'none'], blood=StrictBool),
+    'stool': dict(consistency=Literal['normal', 'hard', 'soft'], blood=StrictBool, duration_hours=Nonnegative),
+    'coughing': dict(duration_hours=Nonnegative),
+    'sneezing': dict(duration_hours=Nonnegative),
+    'limping': dict(duration_hours=Nonnegative),
     'energy': dict(level=Literal['normal', 'reduced', 'severely_reduced']),
     'weight': dict(weight_kg=Positive),
     'feeding': dict(food=Text, amount=Text, meal_id=Annotated[StrictStr, Field(min_length=1, max_length=80)]),

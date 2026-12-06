@@ -997,3 +997,81 @@ dialog::backdrop {
   color: #fff;
   border-color: #2d563a;
 }
+
+.pet-files {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pet-files h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.pet-files label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pet-files input,
+.pet-files select {
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+}
+.pet-files input[type='email'] {
+  padding: 9px;
+  border: 1px solid #b9c8b6;
+  border-radius: 8px;
+}
+.pet-files form {
+  display: grid;
+  gap: 8px;
+}
+.pet-files .pet-files-status {
+  display: block;
+  margin: 0;
+}
+.pet-photo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pet-photo > div {
+  min-width: 0;
+}
+.pet-photo img {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.observation-photo-offer {
+  margin-top: 14px;
+}
+.observation-photo-offer p {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.observation-photo-offer > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.care-report-dialog {
+  width: min(52rem, calc(100% - 2rem));
+  max-height: 90vh;
+  padding: 1rem;
+}
+.care-report-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0;
+  background: inherit;
+}
+.care-report-dialog .card-heading { display: none; }

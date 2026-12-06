@@ -33,10 +33,11 @@ def model_label(model):
 
 
 class ChatRoutes:
-    def __init__(self, *, agent, frontend, recorders):
+    def __init__(self, *, agent, frontend, recorders, report_email_enabled):
         self.agent = agent
         self.frontend = frontend
         self.recorders = recorders
+        self.report_email_enabled = report_email_enabled
 
     async def homepage(self, request):
         path = self.frontend / "index.html"
@@ -90,6 +91,7 @@ class ChatRoutes:
                     "session_id": session,
                     "mode_label": model_label(self.agent.model),
                     "recorders": self.recorders,
+                    "report_email_enabled": self.report_email_enabled,
                 }
             )
         except Exception:
@@ -181,7 +183,7 @@ class ChatRoutes:
                     ],
                     "follow_up": (
                         result["pending_follow_up"]
-                        if result["status"] != "ready"
+                        if result["status"] in ("needs_clarification", "error")
                         else None
                     ),
                 }
