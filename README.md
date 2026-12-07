@@ -4,7 +4,7 @@ A local care assistant for cats and dogs: record care and health observations, a
 
 The browser shows an Echo-style display on the left and chat on the right. Today and veterinary cards appear on the display. This is a visual simulation; no live Alexa connection has been verified. Automated health alerts apply to cats only. Dog records are available for review and include descriptive counts and weight trends. The cat health rules are provisional and have not been reviewed by a veterinarian.
 
-[Docker demo](#docker-demo) · [Local development](#local-development) · [Find your way around the repository](#code-map) · [Run tests](#tests-and-references)
+[Docker demo](#docker-demo) · [Local development](#local-development) · [Try the Chat API](#try-the-chat-api) · [Find your way around the repository](#code-map) · [Run tests](#tests-and-references)
 
 ## Run locally
 
@@ -79,10 +79,27 @@ For natural-language AI, use one of the existing adapters:
 
 Restart the chat service after configuration changes. Exported shell variables override `.env`. Keys stay on the server; model inference sends conversation context and tool results to the selected provider and can incur charges. Live provider access is not established by mocked tests.
 
+## Try the Chat API
+
+With the Docker demo or both local services running, open the
+[interactive FastAPI docs](http://localhost:8001/docs). The machine-readable
+schema is available at [`/openapi.json`](http://localhost:8001/openapi.json).
+
+1. In the docs, expand `POST /api/chat/login`, click **Try it out**, and submit
+   `{"password":"purr-nanny-demo"}` for the Docker demo. For local development,
+   use your `CAT_NANNY_CHAT_PASSWORD` instead.
+2. Run `GET /api/chat/session` to see the household's pets, available recorders,
+   and conversation ID. The browser sends the login cookie automatically.
+3. Run `POST /api/chat` with `message: "What happened today?"`, the returned
+   `conversation_id`, and a fresh `request_id` (a UUID works). If the household
+   has multiple pets, include the intended `cat_id` from the session response.
+
 ## Code map
 
-The [chat service](server/routers/chat/app.py) starts on port 8001 and serves the browser.
-The [MCP service](server/routers/mcp/app.py) starts on port 8000 and exposes the household’s care tools.
+The [FastAPI chat service](server/routers/chat/app.py) starts on port 8001. It serves
+the React app and handles login, chat, conversations, and pet creation. It calls
+the [MCP care service](server/routers/mcp/app.py) on port 8000 to read and write
+household care records.
 
 ```text
 purr-nanny/
@@ -91,7 +108,7 @@ purr-nanny/
 │   └── cards/                # Shared Today and Vet Summary card renderer
 ├── server/
 │   ├── routers/
-│   │   ├── chat/             # Browser endpoints, login, and chat service startup
+│   │   ├── chat/             # FastAPI routes, login, and chat service startup
 │   │   └── mcp/              # MCP service startup, transport, and card resources
 │   ├── agents/               # Decide which tool to call and track follow-ups
 │   ├── tools/                # Register tools and validate and dispatch tool calls
@@ -115,6 +132,7 @@ arguments and calls the [care service](server/services/care.py), which uses the
 | If you want to change… | Start here |
 | --- | --- |
 | The Add pet form or chat layout | [React components](web/chat/src/components/) |
+| Chat API request and response formats | [Chat schemas](server/schemas/chat.py) |
 | Which values a pet profile accepts | [Profile and tool schemas](server/schemas/care_tools.py) |
 | How the assistant understands an answer to a follow-up | [Care agent](server/agents/care_agent.py) |
 | How the app identifies duplicate feedings | [Feeding rules](packages/cat-health-signals/cat_health_signals/feeding.py) |

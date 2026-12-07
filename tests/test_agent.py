@@ -142,12 +142,27 @@ def test_chat_http_login_and_alias_contract(tmp_path):
     async def exercise():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://testserver') as client:
             assert (await client.get('/api/chat/session')).status_code==401
+            assert (await client.get('/docs')).status_code == 200
+            schema = (await client.get('/openapi.json')).json()
+            for path, name in (
+                ('/api/chat/login', 'Login'),
+                ('/api/pets', 'NewPet'),
+                ('/api/chat', 'ChatMessage'),
+                ('/api/chat/sessions/{conversation}/messages', 'Message'),
+            ):
+                operation = schema['paths'][path]['post']
+                assert operation['requestBody']['content']['application/json']['schema']['$ref'].endswith('/' + name)
+                assert '422' not in operation['responses']
+            assert schema['components']['securitySchemes']['APIKeyCookie']['name'] == 'cat_nanny_chat'
             assert (await client.post('/api/chat/login',json={'password':'chat-password'},headers={'Origin':'https://evil.example'})).status_code==403
+            assert (await client.post('/api/chat/login', json={'password':123})).status_code == 401
             login=await client.post('/api/chat/login',json={'password':'chat-password'})
             assert login.status_code==200
             assert 'HttpOnly' in login.headers['set-cookie'] and 'SameSite=strict' in login.headers['set-cookie']
             assert TOKEN not in login.text
             session=(await client.get('/api/chat/session')).json()['conversation_id']
+            invalid = await client.post('/api/chat', content=b'{', headers={'Content-Type':'application/json'})
+            assert invalid.status_code == 400 and invalid.json()['error']['code'] == 'invalid_arguments'
             request=dict(message='Hello',request_id='hello-message',conversation_id=session)
             result=await client.post('/api/chat',json=request)
             assert result.status_code==200

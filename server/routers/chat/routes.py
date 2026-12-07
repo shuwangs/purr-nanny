@@ -19,6 +19,11 @@ from web.cards.resources import resource_html
 from .auth import bearer_context
 from .responses import error
 
+INVALID_PET_DETAILS = (
+    "Check the pet details. Age must be zero or greater, special care notes can be up to "
+    "500 characters, and meals per day must be 1–12."
+)
+
 
 def model_label(model):
     if isinstance(model, OllamaModel):
@@ -38,7 +43,7 @@ class ChatRoutes:
         self.frontend = frontend
         self.recorders = recorders
 
-    async def homepage(self, request):
+    async def homepage(self):
         path = self.frontend / "index.html"
         if not path.is_file():
             return HTMLResponse(
@@ -49,31 +54,30 @@ class ChatRoutes:
             )
         return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
-    async def card(self, request):
+    async def card(self, view: str):
         try:
-            view = request.path_params["view"]
             return HTMLResponse(resource_html(f"ui://cat-nanny/{view}.html"))
         except ValueError:
             return error("not_found", "View not found", 404)
 
-    async def create_session(self, request):
+    async def create_session(self):
         session = await anyio.to_thread.run_sync(
             self.agent.store.create, identity.get().household_id
         )
         return JSONResponse({"schema_version": "1.0", "conversation_id": session})
 
-    async def get_session(self, request):
+    async def get_session(self, conversation: str):
         try:
             result = await anyio.to_thread.run_sync(
                 self.agent.store.get,
                 identity.get().household_id,
-                request.path_params["conversation"],
+                conversation,
             )
             return JSONResponse(result)
         except DomainError:
             return error("not_found", "Conversation not found", 404)
 
-    async def bootstrap(self, request):
+    async def bootstrap(self):
         try:
             result = await self.agent.gateway.call(
                 bearer_context.get(), "list_cats", {}
@@ -99,20 +103,15 @@ class ChatRoutes:
                 503,
             )
 
-    async def add_pet(self, request):
+    async def add_pet(self, parsed: NewPet):
         try:
-            parsed = NewPet.model_validate(await request.json())
             key = "pet-form:" + hashlib.sha256(parsed.request_id.encode()).hexdigest()
             args = AddCat(
                 **parsed.model_dump(exclude={"request_id"}, exclude_none=True),
                 idempotency_key=key,
             ).model_dump(mode="json", exclude_none=True)
         except (ValueError, ValidationError):
-            return error(
-                "invalid_arguments",
-                "Check the pet details. Age must be zero or greater, special care notes can be up to "
-                "500 characters, and meals per day must be 1–12.",
-            )
+            return error("invalid_arguments", INVALID_PET_DETAILS)
         try:
             result = await self.agent.gateway.call(
                 bearer_context.get(), "add_cat", args
@@ -133,11 +132,10 @@ class ChatRoutes:
                 503,
             )
 
-    async def respond(self, request, alias=False):
+    async def _respond(self, parsed: Message | ChatMessage, session: str | None):
         try:
-            raw = await request.json()
+            alias = isinstance(parsed, ChatMessage)
             if alias:
-                parsed = ChatMessage.model_validate(raw)
                 message, text = parsed.request_id, parsed.message
                 session = parsed.conversation_id or await anyio.to_thread.run_sync(
                     self.agent.store.session_for_message,
@@ -145,9 +143,7 @@ class ChatRoutes:
                     message,
                 )
             else:
-                parsed = Message.model_validate(raw)
                 message, text = parsed.message_id, parsed.text
-                session = request.path_params["conversation"]
             if (
                 parsed.recorded_by is not None
                 and parsed.recorded_by not in self.recorders
@@ -193,5 +189,8 @@ class ChatRoutes:
         except DomainError as exc:
             return error(exc.code, exc.message, 404 if exc.code == "not_found" else 409)
 
-    async def alias_chat(self, request):
-        return await self.respond(request, alias=True)
+    async def respond(self, conversation: str, parsed: Message):
+        return await self._respond(parsed, conversation)
+
+    async def alias_chat(self, parsed: ChatMessage):
+        return await self._respond(parsed, None)

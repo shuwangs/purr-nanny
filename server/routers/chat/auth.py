@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from server.identity import identity
+from server.schemas.chat import Login
 
 from .responses import error
 
@@ -20,16 +21,10 @@ class ChatSessions:
         self.password = password
         self.handles = set()
 
-    async def login(self, request):
-        try:
-            data = await request.json()
-            password = data['password']
-            if not isinstance(password, str) or not hmac.compare_digest(
-                password.encode(), self.password.encode()
-            ):
-                return error('unauthorized', 'Invalid chat password', 401)
-        except (ValueError, KeyError, TypeError):
-            return error('invalid_arguments', 'Supply a chat password')
+    async def login(self, request: Request, credentials: Login):
+        password = credentials.password.get_secret_value()
+        if not hmac.compare_digest(password.encode(), self.password.encode()):
+            return error('unauthorized', 'Invalid chat password', 401)
 
         # Each app instance owns its bounded local login cache.
         if len(self.handles) >= 1000:
@@ -43,7 +38,7 @@ class ChatSessions:
         )
         return response
 
-    async def logout(self, request):
+    async def logout(self, request: Request):
         self.handles.discard(request.cookies.get(SESSION_COOKIE))
         response = JSONResponse({'authenticated': False})
         response.delete_cookie(SESSION_COOKIE)
