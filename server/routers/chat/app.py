@@ -1,12 +1,13 @@
-"""Create and wire the Starlette chat application."""
+"""Create and wire the FastAPI chat application."""
 
 import json
 import os
 from pathlib import Path
 
-from starlette.applications import Starlette
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.security import APIKeyCookie
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 import web
@@ -17,12 +18,28 @@ from server.adapters.models.demo import DemoModel
 from server.adapters.models.ollama import OllamaModel
 from server.agents.care_agent import Agent
 from server.identity import BearerMapping
+from server.schemas.chat import (
+    AuthenticationResult, ChatBootstrap, ChatResult, ConversationCreated,
+    ConversationSnapshot, ErrorResponse, PetSaved, TurnResult,
+)
 from storage.conversations import Conversations
 
-from .auth import ChatAuth, ChatSessions
-from .routes import ChatRoutes
+from .auth import SESSION_COOKIE, ChatAuth, ChatSessions
+from .responses import error
+from .routes import INVALID_PET_DETAILS, ChatRoutes
 import boto3
 from botocore.config import Config
+
+
+async def invalid_request(request: Request, exc: RequestValidationError):
+    if request.url.path == "/api/chat/login":
+        if any(issue["loc"] == ("body", "password") and issue["type"] == "string_type"
+               for issue in exc.errors()):
+            return error("unauthorized", "Invalid chat password", 401)
+        return error("invalid_arguments", "Supply a chat password")
+    if request.url.path == "/api/pets":
+        return error("invalid_arguments", INVALID_PET_DETAILS)
+    return error("invalid_arguments", "Message does not match the chat schema")
 
 
 def build_chat_app(
@@ -50,27 +67,54 @@ def build_chat_app(
     handlers = ChatRoutes(agent=agent, frontend=frontend, recorders=recorders)
     sessions = ChatSessions(chat_password)
 
-    routes = [
-        Route("/", handlers.homepage),
-        Route("/apps/{view}.html", handlers.card),
-        Route("/api/chat/login", sessions.login, methods=["POST"]),
-        Route("/api/chat/logout", sessions.logout, methods=["POST"]),
-        Route("/api/pets", handlers.add_pet, methods=["POST"]),
-        Route("/api/chat/session", handlers.bootstrap),
-        Route("/api/chat", handlers.alias_chat, methods=["POST"]),
-        Route("/api/chat/sessions", handlers.create_session, methods=["POST"]),
-        Route("/api/chat/sessions/{conversation}", handlers.get_session),
-        Route(
-            "/api/chat/sessions/{conversation}/messages",
-            handlers.respond,
-            methods=["POST"],
-        ),
-    ]
+    app = FastAPI(title="Purr Nanny Chat API", strict_content_type=False)
+    app.add_exception_handler(RequestValidationError, invalid_request)
+    app.add_api_route("/", handlers.homepage, methods=["GET", "HEAD"], include_in_schema=False)
+    app.add_api_route(
+        "/apps/{view}.html", handlers.card, methods=["GET", "HEAD"], include_in_schema=False
+    )
+    client_errors = {"4XX": {"model": ErrorResponse, "description": "Chat API error"}}
+    app.add_api_route(
+        "/api/chat/login", sessions.login, methods=["POST"], tags=["Login"],
+        response_model=AuthenticationResult, responses=client_errors,
+    )
+    cookie = APIKeyCookie(name=SESSION_COOKIE, auto_error=False)
+    api = APIRouter(prefix="/api", dependencies=[Depends(cookie)], responses=client_errors)
+    api.add_api_route(
+        "/chat/logout", sessions.logout, methods=["POST"], tags=["Login"],
+        response_model=AuthenticationResult,
+    )
+    api.add_api_route(
+        "/pets", handlers.add_pet, methods=["POST"], tags=["Pets"], response_model=PetSaved,
+    )
+    api.add_api_route("/chat/session", handlers.bootstrap, tags=["Chat"], response_model=ChatBootstrap)
+    api.add_api_route(
+        "/chat", handlers.alias_chat, methods=["POST"], tags=["Chat"], response_model=ChatResult,
+        responses={503: {"model": ChatResult, "description": "Retry with the same request ID"}},
+    )
+    api.add_api_route(
+        "/chat/sessions", handlers.create_session, methods=["POST"],
+        tags=["Conversations"], response_model=ConversationCreated,
+    )
+    api.add_api_route(
+        "/chat/sessions/{conversation}", handlers.get_session,
+        tags=["Conversations"], response_model=ConversationSnapshot,
+    )
+    api.add_api_route(
+        "/chat/sessions/{conversation}/messages", handlers.respond, methods=["POST"],
+        tags=["Conversations"], response_model=TurnResult,
+        responses={503: {"model": TurnResult, "description": "Retry with the same message ID"}},
+    )
+    # The previous Starlette GET routes also accepted HEAD.
+    api.add_api_route("/chat/session", handlers.bootstrap, methods=["HEAD"], include_in_schema=False)
+    api.add_api_route(
+        "/chat/sessions/{conversation}", handlers.get_session,
+        methods=["HEAD"], include_in_schema=False,
+    )
+    app.include_router(api)
     assets = frontend / "assets"
     if assets.is_dir():
-        routes.append(Mount("/chat-assets/assets", StaticFiles(directory=assets)))
-
-    app = Starlette(routes=routes)
+        app.mount("/chat-assets/assets", StaticFiles(directory=assets))
     app.add_middleware(
         ChatAuth, sessions=sessions, principal=principal, mcp_token=mcp_token
     )

@@ -1,7 +1,11 @@
 """Input schemas for the chat HTTP API."""
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from server.schemas.care_tools import PetAge, PetSpecies, SpecialCare
+
+
+class Login(BaseModel):
+    password: SecretStr
 
 
 class Message(BaseModel):
@@ -29,3 +33,56 @@ class NewPet(BaseModel):
     age: PetAge | None = None
     special_care: SpecialCare | None = None
     meals_per_day: int | None = Field(default=None, strict=True, ge=1, le=12)
+
+
+class AuthenticationResult(BaseModel):
+    authenticated: bool
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetail
+
+
+class ConversationCreated(BaseModel):
+    schema_version: str
+    conversation_id: str
+
+
+class ChatBootstrap(ConversationCreated):
+    session_id: str
+    cats: list[dict]
+    mode_label: str
+    recorders: list[str]
+
+
+class PetSaved(BaseModel):
+    cat: dict
+
+
+class ConversationSnapshot(ConversationCreated):
+    messages: list[dict]
+    pending_follow_up: dict | None
+    pending_follow_ups: list[dict]
+    selected_cat: str | None
+    tool_results: list[dict]
+    running_message_id: str | None
+
+
+class TurnResult(ConversationCreated):
+    message_id: str
+    status: str
+    reply: str
+    tool_results: list[dict]
+    pending_follow_up: dict | None
+    pending_follow_ups: list[dict]
+    error: ErrorDetail | None = None
+
+
+class ChatResult(TurnResult):
+    results: list[dict]
+    follow_up: dict | None

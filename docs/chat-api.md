@@ -1,5 +1,7 @@
 # Chat API handoff for C (A owns server implementation)
 
+The Chat API runs on FastAPI. Open `http://localhost:8001/docs` for the interactive API reference or `/openapi.json` for the schema. Run `POST /api/chat/login` in the reference to establish the browser session before trying authenticated routes. Send JSON request bodies with `Content-Type: application/json`. Invalid requests use the existing HTTP 400 error envelope.
+
 Development entry: `server.routers.chat.app:create_app`, separate ASGI server port 8001; MCP server continues on 8000. JSON requests require the HttpOnly chat cookie. The server resolves CAT_NANNY_CHAT_MCP_TOKEN against the existing trusted household/timezone mapping. No anonymous writes or model-defined household identity. The chat service serves the Vite-built React app at / and its assets under /chat-assets/assets/. Browser assets must not contain embedded bearer tokens; ask for the independent chat password and clear the input after login. Model inference runs through the chat service.
 
 - POST /api/chat/sessions, body {} → {schema_version:'1.0', conversation_id}
