@@ -60,13 +60,19 @@ def test_agent_real_mcp_followup_replay_and_isolation(tmp_path):
             assert await agent.chat(PRINCIPAL,TOKEN,session,'record-message','Mochi threw up',cat) == first
             assert model.calls == 1
             restarted = Agent(Conversations(tmp_path/'chat'),model,gateway)
+            negative = await restarted.chat(PRINCIPAL,TOKEN,session,'no-blood-message','no blood')
+            event = negative['tool_results'][0]['structuredContent']['event']
+            assert event['event_id'] == first['pending_follow_up']['event_id']
+            assert event['details']['blood'] is False
+            assert 'Was there blood' not in negative['reply']
+            assert model.calls == 1
             second = await restarted.chat(PRINCIPAL,TOKEN,session,'answer-message','There was blood, no weakness, not after eating')
             assert second['tool_results'][0]['structuredContent']['event_id'] == first['pending_follow_up']['event_id']
             assert second['reply'].startswith('Vomiting with blood')
             assert second['pending_follow_up'] is None
             today = await restarted.chat(PRINCIPAL,TOKEN,session,'today-message','Show today')
             assert len(today['tool_results'][0]['structuredContent']['events']) == 1
-            assert len(store.get('home',session)['messages']) == 6
+            assert len(store.get('home',session)['messages']) == 8
             with pytest.raises(Exception,match='not found'):
                 store.get('other',session)
             with pytest.raises(Exception,match='different input'):
@@ -302,6 +308,36 @@ def qa_agent(tmp_path):
     return backend,cats,store,Gateway()
 
 
+def test_simple_meal_reports_record_the_correct_observation_without_model(tmp_path):
+    backend, _, store, gateway = qa_agent(tmp_path)
+    dog = backend.execute(
+        'add_cat', dict(name='Cece', species='dog', idempotency_key='cece-demo'),
+        PRINCIPAL, NOW,
+    )['cat']['cat_id']
+    model = Scripted([])
+    agent = Agent(store, model, gateway, clock=lambda: NOW)
+
+    async def exercise():
+        session = store.create('home')
+        for key, message in (
+            ('missed-breakfast', "Cece didn't eat breakfast"),
+            ('ate-breakfast', 'Cece eat 10g breakfast'),
+        ):
+            reply = await agent.chat(
+                PRINCIPAL, TOKEN, session, key, message, dog,
+                recorded_by='Alex', require_recorder=True,
+            )
+            assert 'Observation saved.' in reply['reply']
+            assert 'switch to' not in reply['reply']
+        events = {event['event_type']: event for event in backend.repository.list_events('home', dog)}
+        assert set(events) == {'appetite', 'feeding'}
+        assert events['appetite']['details'] == {'missed_meal': 'breakfast'}
+        assert events['feeding']['details'] == {'amount': '10g', 'meal_label': 'breakfast'}
+        assert model.calls == 0
+
+    anyio.run(exercise)
+
+
 def test_qa_today_cannot_be_backdated_by_model(tmp_path):
     backend,cats,store,gateway = qa_agent(tmp_path)
     model = Scripted([call('log_health_event',cat_id=cats[0],event_type='vomiting',
@@ -437,8 +473,10 @@ def test_current_recorder_and_care_performer_are_separate(tmp_path):
             assert event['details']['amount']=='40克'
             assert (await send('family-feed','Alex喂了40克湿粮','Shu')).json()==feed
             assert (await send('family-feed','Alex喂了40克湿粮','Yuan')).status_code==409
-            first = (await send('health-report','Mochi vomited','Shu')).json()
+            first = (await send('health-report','Mo chi vommited','Shu')).json()
             assert first['results'][0]['structuredContent']['event']['recorded_by']=='Shu'
+            assert 'Observation saved.' in first['reply']
+            assert 'Was there blood' in first['reply']
             supplemented = (await send('health-followup','没血，精神正常，不是饭后','Yuan')).json()
             health = supplemented['results'][0]['structuredContent']['event']
             assert health['event_id']==first['results'][0]['structuredContent']['event_id']
@@ -494,12 +532,14 @@ def test_demo_short_yes_no_answers_only_active_question(tmp_path):
         agent=Agent(store,DemoModel(),gateway,clock=lambda:NOW)
         first=await agent.chat(PRINCIPAL,TOKEN,session,'short-first','Mochi vomited',cats[0],recorded_by='Shu')
         event_id=first['pending_follow_up']['event_id']
+        agent.model = Scripted([])
         no=await agent.chat(PRINCIPAL,TOKEN,session,'short-no','no',cats[0],recorded_by='Shu')
         event=no['tool_results'][0]['structuredContent']['event']
         assert event['event_id']==event_id and event['details']['blood'] is False
         assert event['details'].get('lethargy') is None and event['details'].get('after_meal') is None
         assert no['pending_follow_up']['questions'][0]['field']=='lethargy'
-        yes=await Agent(Conversations(tmp_path/'chat'),DemoModel(),gateway,clock=lambda:NOW).chat(PRINCIPAL,TOKEN,session,'short-yes','yes',cats[0],recorded_by='Alex')
+        yes=await Agent(Conversations(tmp_path/'chat'),agent.model,gateway,clock=lambda:NOW).chat(PRINCIPAL,TOKEN,session,'short-yes','yes',cats[0],recorded_by='Alex')
+        assert agent.model.calls == 0
         assert yes['tool_results'][0]['structuredContent']['event']['details']['lethargy'] is True
         assert yes['pending_follow_up']['questions'][0]['field']=='after_meal'
         assert yes['tool_results'][0]['structuredContent']['red_flags']

@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+usage() {
+    printf 'Usage: %s [up|reset] [--ollama [model]]\n' "$0"
+}
+
+action=${1:-up}
+case "$action" in
+    -h|--help) usage; exit 0 ;;
+    up|reset) ;;
+    *) usage >&2; exit 2 ;;
+esac
+if [ "$#" -gt 0 ]; then shift; fi
+
+export DEMO_CHAT_MODE=demo
+if [ "${1:-}" = --ollama ] && [ "$#" -le 2 ]; then
+    export DEMO_CHAT_MODE=ollama
+    export DEMO_OLLAMA_MODEL="${2:-qwen3.5:0.8b}"
+elif [ "$#" -gt 0 ]; then
+    usage >&2
+    exit 2
+fi
+
+if [ "$action" = reset ]; then
+    docker compose -f compose.demo.yml down --volumes
+fi
+docker compose -f compose.demo.yml up -d --build --wait
+printf 'Open http://localhost:8001\nDemo password: purr-nanny-demo\n'

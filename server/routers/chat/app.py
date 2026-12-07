@@ -93,7 +93,10 @@ def create_app():
     if mode == "demo":
         model = DemoModel()
     elif mode == "ollama":
-        model = OllamaModel(os.getenv("CAT_NANNY_OLLAMA_MODEL", "qwen3.5:4b"))
+        model = OllamaModel(
+            os.getenv("CAT_NANNY_OLLAMA_MODEL", "qwen3.5:0.8b"),
+            base_url=os.getenv("CAT_NANNY_OLLAMA_URL", "http://127.0.0.1:11434"),
+        )
     elif mode in (None, "", "bedrock") and model_id:
 
         config = Config(

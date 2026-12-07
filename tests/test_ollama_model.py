@@ -38,7 +38,7 @@ def test_ollama_replays_tool_request_and_result():
         return httpx.Response(200, json={"done": True, "message": {"content": "Miso ate once today."}})
 
     async def run():
-        model = OllamaModel("qwen3.5:4b", transport=httpx.MockTransport(respond))
+        model = OllamaModel("qwen3.5:0.8b", transport=httpx.MockTransport(respond))
         messages = [{"role": "user", "content": [{"text": "Miso 今天吃了吗？"}]}]
         reply = await model.complete(messages, [tool], "Use care tools.")
         call, = reply.calls
@@ -64,7 +64,7 @@ def test_ollama_rejects_incomplete_tool_call():
     response = {"done": True, "done_reason": "length", "message": {"tool_calls": [{
         "function": {"name": "add_cat", "arguments": {"name": "Miso"}},
     }]}}
-    model = OllamaModel("qwen3.5:4b", transport=httpx.MockTransport(
+    model = OllamaModel("qwen3.5:0.8b", transport=httpx.MockTransport(
         lambda request: httpx.Response(200, json=response),
     ))
     with pytest.raises(ModelUnavailable, match="did not complete"):

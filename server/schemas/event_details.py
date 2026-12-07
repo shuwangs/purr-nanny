@@ -8,11 +8,11 @@ Nonnegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 Text = Annotated[StrictStr, Field(max_length=500)]
 FIELDS = {
     'vomiting': dict(blood=StrictBool, lethargy=StrictBool, after_meal=StrictBool),
-    'appetite': dict(eating=Literal['normal', 'less', 'nothing'], duration_hours=Nonnegative),
+    'appetite': dict(eating=Literal['normal', 'less', 'nothing'], duration_hours=Nonnegative, missed_meal=Text),
     'litter': dict(straining=StrictBool, urine_output=Literal['normal', 'little', 'none']),
     'energy': dict(level=Literal['normal', 'reduced', 'severely_reduced']),
     'weight': dict(weight_kg=Positive),
-    'feeding': dict(food=Text, amount=Text, meal_id=Annotated[StrictStr, Field(min_length=1, max_length=80)]),
+    'feeding': dict(food=Text, amount=Text, meal_id=Annotated[StrictStr, Field(min_length=1, max_length=80)], meal_label=Text),
     'water': dict(amount=Text),
     'litter_cleaning': dict(notes=Text),
     'medication': dict(name=Text, dose=Text),
