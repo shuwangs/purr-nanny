@@ -1,0 +1,60 @@
+name: purr-nanny-portfolio-demo
+
+x-demo-env: &demo-env
+  CAT_NANNY_TOKEN_MAP: '{"portfolio-demo-token-0123456789abcdef":{"household_id":"portfolio-demo","timezone":"UTC"}}'
+
+services:
+  mcp:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    image: purr-nanny-portfolio-demo:local
+    environment:
+      <<: *demo-env
+      CAT_NANNY_DB: /data/care.sqlite3
+      CAT_NANNY_SNS_TOPICS: '{}'
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - demo-care:/data
+      - ./infra/seed_demo.py:/app/seed_demo.py:ro
+    command:
+      - sh
+      - -ec
+      - |
+        python /app/seed_demo.py
+        exec uvicorn server.routers.mcp.app:create_app --factory --host 127.0.0.1 --port 8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  chat:
+    image: purr-nanny-portfolio-demo:local
+    network_mode: "service:mcp"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    environment:
+      <<: *demo-env
+      CAT_NANNY_CHAT_MODE: ${DEMO_CHAT_MODE:-demo}
+      CAT_NANNY_OLLAMA_MODEL: ${DEMO_OLLAMA_MODEL:-qwen3.5:0.8b}
+      CAT_NANNY_OLLAMA_URL: http://host.docker.internal:11434
+      CAT_NANNY_CHAT_DB: /data/chat.sqlite3
+      CAT_NANNY_CHAT_PASSWORD: purr-nanny-demo
+      CAT_NANNY_CHAT_MCP_TOKEN: portfolio-demo-token-0123456789abcdef
+      CAT_NANNY_MCP_URL: http://127.0.0.1:8000/mcp/
+      CAT_NANNY_CHAT_RECORDERS: '["Alex","Sam"]'
+    volumes:
+      - demo-chat:/data
+    command: ["uvicorn", "server.routers.chat.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  demo-care:
+  demo-chat:

@@ -14,7 +14,8 @@ def feeding_summary(cat, events, now, household_timezone, *, local_date=None):
     selected.sort(key=lambda event: (timestamp(event['occurred_at']), event['event_id']))
     records = [dict(event_id=event['event_id'], occurred_at=event['occurred_at'], reporter=event.get('reporter'),performed_by=event.get('performed_by'),recorded_by=event.get('recorded_by'),
                     food=event.get('details', {}).get('food'), amount=event.get('details', {}).get('amount'),
-                    meal_label=slots.get(event.get('details', {}).get('meal_id'), {}).get('label')) for event in selected]
+                    meal_label=slots.get(event.get('details', {}).get('meal_id'), {}).get('label')
+                    or event.get('details', {}).get('meal_label')) for event in selected]
     notes = []
     for meal_id, slot in slots.items():
         group = [event for event in selected if event.get('details', {}).get('meal_id') == meal_id]

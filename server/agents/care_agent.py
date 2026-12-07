@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from server.services.contracts import DomainError
-from server.adapters.models.base import ModelUnavailable
+from server.adapters.models.base import ModelReply, ModelUnavailable
 
 from .prompts import SYSTEM_PROMPT
 
@@ -37,6 +37,65 @@ PET_LIST_REQUEST = re.compile(
     r"|(?:我家|我们家)有哪些宠物)[\s.!?。！？]*",
     re.IGNORECASE,
 )
+SIMPLE_VOMITING_REPORT = re.compile(
+    r"(?P<pet>.+?)\s+(?:vomited|vommited|vomitted)[.!。！]*", re.IGNORECASE
+)
+MISSED_MEAL_REPORT = re.compile(
+    r"(?P<pet>.+?)\s+(?:didn['’]t|did not) eat\s+"
+    r"(?P<meal>breakfast|lunch|dinner)[.!。！]*", re.IGNORECASE
+)
+MEASURED_MEAL_REPORT = re.compile(
+    r"(?P<pet>.+?)\s+(?:ate|eat)\s+(?P<amount>\d+(?:\.\d+)?\s*(?:grams?|g))"
+    r"\s+(?:of\s+)?(?P<meal>breakfast|lunch|dinner)[.!。！]*", re.IGNORECASE
+)
+
+
+def observation_pet(pet_name, cats, selected_cat):
+    name = "".join(pet_name.casefold().split())
+    if name == "mypet":
+        return selected_cat
+    matches = [
+        cat["cat_id"]
+        for cat in cats
+        if "".join(cat["name"].casefold().split()) == name
+    ]
+    if len(matches) == 1:
+        if selected_cat and selected_cat != matches[0]:
+            raise DomainError(
+                "cat_selection_required",
+                "Select the pet named in your observation before recording.",
+            )
+        return matches[0]
+    if len(matches) > 1:
+        if selected_cat in matches:
+            return selected_cat
+        raise DomainError("cat_selection_required", "Select which pet this observation is for.")
+    return None
+
+
+def simple_observation(text, cats, selected_cat):
+    text = text.strip()
+    match = SIMPLE_VOMITING_REPORT.fullmatch(text)
+    if match:
+        tool, event_type, details = "log_health_event", "vomiting", {}
+    elif match := MISSED_MEAL_REPORT.fullmatch(text):
+        tool, event_type = "log_health_event", "appetite"
+        details = {"missed_meal": match["meal"]}
+    elif match := MEASURED_MEAL_REPORT.fullmatch(text):
+        tool, event_type = "log_care_event", "feeding"
+        details = {"amount": match["amount"], "meal_label": match["meal"]}
+    else:
+        return None
+    pet = observation_pet(match["pet"], cats, selected_cat)
+    if pet is None:
+        return None
+    return dict(
+        id="explicit-observation",
+        name=tool,
+        arguments=dict(
+            cat_id=pet, event_type=event_type, details=details, detail_evidence=details
+        ),
+    )
 
 
 def pending_boolean_answer(pending, text):
@@ -49,6 +108,9 @@ def pending_boolean_answer(pending, text):
     if answer in ("yes", "是", "是的", "有"):
         return field, True
     if answer in ("no", "否", "不是", "没有"):
+        return field, False
+    negative, _ = BOOLEAN_PHRASES[field]
+    if re.fullmatch(negative, answer):
         return field, False
     return None
 
@@ -295,8 +357,17 @@ class Agent:
         lines = mandatory_text(
             state["tool_results"], state["pending"] if prompt_follow_up else None
         )
+        text = text.strip() if text else ""
         if text and text not in lines:
             lines.append(text)
+        if not lines:
+            if any(
+                not item["is_error"] and item["structuredContent"].get("logged")
+                for item in state["tool_results"]
+            ):
+                lines.append("Saved to the shared care record.")
+            else:
+                lines.append("I couldn't provide a reply. Check Today before sending the observation again.")
         return dict(
             schema_version="1.0",
             conversation_id=session,
@@ -404,29 +475,50 @@ class Agent:
                         ),
                         ensure_ascii=False,
                     )
-                    reply = await self.model.complete(
-                        state["transcript"],
-                        model_tools(tools),
-                        SYSTEM_PROMPT + "\nTrusted session context: " + context,
+                    pending = state["pending"]
+                    answer = pending_boolean_answer(pending, text)
+                    observation = (
+                        simple_observation(text, cats, state["selected_cat"])
+                        if require_recorder and not state["steps"]
+                        else None
                     )
-                    if not reply.calls:
-                        state["transcript"].append(
-                            dict(
-                                role="assistant",
-                                content=[
-                                    dict(
-                                        text=reply.text
-                                        or "Please provide a care observation or question."
-                                    )
-                                ],
-                            )
+                    direct_follow_up = (
+                        not state["steps"]
+                        and answer is not None
+                        and pending["cat_id"] == state["selected_cat"]
+                    )
+                    if observation:
+                        state["selected_cat"] = observation["arguments"]["cat_id"]
+                        reply = ModelReply(calls=[observation])
+                    elif direct_follow_up:
+                        reply = ModelReply(calls=[dict(
+                            id="explicit-follow-up",
+                            name=pending["tool"],
+                            arguments={"continue_event": True},
+                        )])
+                    else:
+                        reply = await self.model.complete(
+                            state["transcript"],
+                            model_tools(tools),
+                            SYSTEM_PROMPT + "\nTrusted session context: " + context,
                         )
+                    if not reply.calls:
                         result = self.response(
                             session,
                             message,
                             state,
                             reply.text,
                             "needs_clarification" if state["pending"] else "ready",
+                        )
+                        state["transcript"].append(
+                            dict(
+                                role="assistant",
+                                content=[
+                                    dict(
+                                        text=(reply.text or "").strip() or result["reply"]
+                                    )
+                                ],
+                            )
                         )
                         save(result)
                         return result
@@ -448,6 +540,10 @@ class Agent:
                             )
                         )
                     state["plan"] = dict(calls=calls, completed=[], text=reply.text)
+                    if direct_follow_up:
+                        state["plan"]["confirmation"] = "Observation updated."
+                    elif observation:
+                        state["plan"]["confirmation"] = "Observation saved."
                     state["transcript"].append(
                         dict(
                             role="assistant",
@@ -686,6 +782,24 @@ class Agent:
                 state["transcript"].append(dict(role="user", content=plan["completed"]))
                 state["plan"] = None
                 state["round"] += 1
+                if plan.get("confirmation") or plan.get("direct_follow_up"):
+                    item = state["tool_results"][-1]
+                    text = (
+                        item["structuredContent"].get("error", {}).get("message")
+                        if item["is_error"]
+                        else plan.get("confirmation", "Observation updated.")
+                    )
+                    result = self.response(
+                        session, message, state, text,
+                        "error" if item["is_error"] else
+                        "needs_clarification" if state["pending"] else "ready",
+                        prompt_follow_up=not item["is_error"],
+                    )
+                    state["transcript"].append(
+                        dict(role="assistant", content=[{"text": result["reply"]}])
+                    )
+                    save(result)
+                    return result
                 save()
                 if state["pending"] and any(
                     item["name"].startswith("log_") and not item["is_error"]

@@ -79,12 +79,18 @@ export function presentReply(data: ChatReply) {
     if (firstQuestionSeen || data.reply.includes(question)) notes.delete(key);
     firstQuestionSeen = true;
   }
+  const sortedSignals = [...signals.values()]
+    .sort((a, b) => b.priority - a.priority)
+    .map((signal) => signal.text);
+  const signalText = [...new Set(sortedSignals)];
   const message: Message = {
     role: 'assistant',
-    text: data.reply,
-    signals: [...signals.values()]
-      .sort((a, b) => b.priority - a.priority)
-      .map((signal) => signal.text),
+    text: data.reply
+      .split('\n')
+      .filter((line) => !signalText.includes(line.trim()))
+      .join('\n')
+      .trim(),
+    signals: signalText,
     notes: [...notes.values()],
   };
   return { message, card };

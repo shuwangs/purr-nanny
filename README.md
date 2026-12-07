@@ -4,9 +4,43 @@ A local care assistant for cats and dogs: record care and health observations, a
 
 The browser shows an Echo-style display on the left and chat on the right. Today and veterinary cards appear on the display. This is a visual simulation; no live Alexa connection has been verified. Automated health alerts apply to cats only. Dog records are available for review and include descriptive counts and weight trends. The cat health rules are provisional and have not been reviewed by a veterinarian.
 
-[Run locally](#run-locally) · [Find your way around the repository](#code-map) · [Run tests](#tests-and-references)
+[Docker demo](#docker-demo) · [Local development](#local-development) · [Find your way around the repository](#code-map) · [Run tests](#tests-and-references)
 
 ## Run locally
+
+### Docker demo
+
+Start Docker Desktop, then run this from the repository root to try the
+fixed-phrase demo.
+
+```sh
+./demo up
+```
+
+Open [Purr Nanny](http://localhost:8001) and sign in with `purr-nanny-demo`.
+
+#### Use Ollama for chat
+
+Start Ollama on your Mac and leave it running. Download the default model once,
+then start the demo with Ollama enabled.
+
+```sh
+ollama pull qwen3.5:0.8b
+./demo up --ollama
+```
+
+To use a different model, replace `MODEL_NAME` with the tag of an installed model
+that supports tool calling.
+
+```sh
+./demo up --ollama MODEL_NAME
+```
+
+Run `./demo up` again to return to fixed-phrase mode. Both modes use the same
+demo data. To start fresh, run `./demo reset` or `./demo reset --ollama`. Reset
+deletes the demo's saved chat and care records before restarting it.
+
+### Local development
 
 Requires Python 3.11+ and Node.js 22.12+.
 
@@ -40,7 +74,7 @@ reloads frontend changes and proxies API and card requests to the chat service.
 
 For natural-language AI, use one of the existing adapters:
 
-- Ollama: start Ollama and run `ollama pull qwen3.5:4b`. Set `CAT_NANNY_CHAT_MODE=ollama`; optionally set `CAT_NANNY_OLLAMA_MODEL` to another installed model that supports tool calling. The chat service connects to the local Ollama API on port 11434.
+- Start Ollama and run `ollama pull qwen3.5:0.8b`. Set `CAT_NANNY_CHAT_MODE=ollama`. Optionally set `CAT_NANNY_OLLAMA_MODEL` to another installed model that supports tool calling. The chat service uses `http://127.0.0.1:11434` by default. Set `CAT_NANNY_OLLAMA_URL` if Ollama is running at a different address.
 - Bedrock: omit the chat-mode setting and configure AWS credentials, region, and `CAT_NANNY_BEDROCK_MODEL_ID` for a tool-capable model.
 
 Restart the chat service after configuration changes. Exported shell variables override `.env`. Keys stay on the server; model inference sends conversation context and tool results to the selected provider and can incur charges. Live provider access is not established by mocked tests.

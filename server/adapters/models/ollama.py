@@ -45,11 +45,12 @@ def ollama_messages(messages, system):
 
 
 class OllamaModel:
-    def __init__(self, model_id, transport=None):
+    def __init__(self, model_id, transport=None, *, base_url="http://127.0.0.1:11434"):
         if not model_id:
             raise ValueError("Set CAT_NANNY_OLLAMA_MODEL")
         self.model_id = model_id
         self.transport = transport
+        self.base_url = base_url.rstrip("/")
 
     async def complete(self, messages, tools, system):
         try:
@@ -74,7 +75,7 @@ class OllamaModel:
             async with httpx.AsyncClient(
                 timeout=55, transport=self.transport, trust_env=False
             ) as client:
-                response = await client.post("http://127.0.0.1:11434/api/chat", json=payload)
+                response = await client.post(f"{self.base_url}/api/chat", json=payload)
                 response.raise_for_status()
 
             data = response.json()

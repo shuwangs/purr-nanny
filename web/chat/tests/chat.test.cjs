@@ -31,7 +31,7 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
   let petAttempts = 0;
 
   const reply = {
-    reply: '<img src=x onerror=alert(1)>',
+    reply: 'Urgent guidance\n\n<img src=x onerror=alert(1)>',
     conversation_id: 'conversation-1',
     results: [
       {
@@ -174,11 +174,12 @@ test('React chat preserves login, idempotent retries, safety signals, and care c
       /Emergency guidance[\s\S]*Urgent guidance[\s\S]*Was there blood/,
     );
     assert.match(assistant.textContent, /Includes sample data/);
+    assert.equal(assistant.textContent.match(/Urgent guidance/g).length, 1);
     assert.match(assistant.textContent, /Delivery and reading are unconfirmed/);
     assert.doesNotMatch(assistant.textContent, /Is your cat lethargic/);
     assert.equal(
       assistant.querySelector('.message-text').textContent,
-      reply.reply,
+      '<img src=x onerror=alert(1)>',
     );
     assert.equal(assistant.querySelector('img'), null);
     assert.equal(
